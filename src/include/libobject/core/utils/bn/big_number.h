@@ -32,4 +32,17 @@ int bn_rand(uint8_t *dest, int dest_len, int *dest_size, int bits, int top, int 
 int bn_prime(uint8_t *dest, int dest_len, int *dest_size, int bits);
 int bn_to_hex_str(uint8_t *src, int src_len, char *dest, int *dest_len);
 
+/* dest = base ^ exp mod mod（大端字节串；mod 必须为奇数，base < mod）
+ * 输出定长 mod_size（左侧补 0）；返回 1=成功，负值=失败 */
+int bn_mod_exp(uint8_t *dest, int dest_len, int *dest_size,
+               uint8_t *base, int base_size,
+               uint8_t *exp, int exp_size,
+               uint8_t *mod, int mod_size);
+
+/* dest = a mod mod（大端字节串；输出定长 mod_size，左侧补 0）
+ * 支持任意模数（含偶数模）；返回 1=成功，负值=失败 */
+int bn_mod(uint8_t *dest, int dest_len, int *dest_size,
+           uint8_t *a, int a_size,
+           uint8_t *mod, int mod_size);
+
 #endif

@@ -15,7 +15,7 @@ macro (set_cmake_evironment_variable)
             # object-db 
             object-net
             object-concurrent
-            # object-crypto
+            object-crypto
             object-encoding
             object-argument
             object-core
@@ -58,6 +58,7 @@ macro (add_module_lists)
     list(APPEND module_lists "src/concurrent")
     list(APPEND module_lists "src/stub")
     list(APPEND module_lists "src/encoding")
+    list(APPEND module_lists "src/crypto")
     list(APPEND module_lists "src/net")
     list(APPEND module_lists "src/node")
     list(APPEND module_lists "src/upgrader")

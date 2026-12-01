@@ -117,7 +117,7 @@ static int __create(SkcipherModeCbc *mode, char *sub_algo_name, SkcipherAlgo *al
     int ret;
 
     TRY {
-        THROW_IF(algo == NULL || mode == NULL || sub_algo == NULL, -1);
+        THROW_IF(algo == NULL || mode == NULL || sub_algo_name == NULL, -1);
 
         sub_algo = object_new(allocator, sub_algo_name, NULL);
         THROW_IF(sub_algo == NULL, -1);

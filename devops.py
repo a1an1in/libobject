@@ -853,6 +853,10 @@ def _mockery_cmd(xtools, filter_name):
 
 def run_mockery_native(platform_name, arch):
     host = platform.system()
+    if platform_name == "windows":
+        # 与构建一致：xtools.exe 依赖 MinGW 运行时 DLL，普通 PowerShell 的 PATH
+        # 里没有 C:\mingw64\bin 时会以 STATUS_DLL_NOT_FOUND 退出且没有日志。
+        ensure_windows_build_env()
     xtools = test_xtools_path(platform_name, arch)
     if not os.path.isfile(xtools):
         print("Error: %s not found. Build first with:" % xtools)
@@ -867,7 +871,8 @@ def run_mockery_linux_in_docker(arch):
     ensure_dev_image()
     # Windows 上 docker -v 的盘符冒号可能被误解析，统一转正斜杠
     host_dir = PROJECT_ROOT.replace(os.sep, "/")
-    inner = ("cd /work && ./sysroot/linux/%s/bin/xtools "
+    # docker 构建产物在 linux-docker 命名空间（见 linux_ns()），不能写死 linux
+    inner = ("cd /work && ./sysroot/linux-docker/%s/bin/xtools "
              "--log-type=%s --log-level=%s mockery -f %s"
              % (arch, OPTION.log_type, OPTION.log_level, OPTION.filter))
     cmd = ["docker", "run", "--rm",
