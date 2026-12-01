@@ -66,6 +66,8 @@
 | 新增 | `src/net/ssh/packet.c` + `src/include/libobject/net/ssh/ssh_packet.h` | 明文报文编解码（RFC 4253 §6）|
 | 新增 | `src/net/ssh/algo.c` + `src/include/libobject/net/ssh/ssh_algo.h` | name-list 算法协商 |
 | 新增 | `src/net/ssh/kex_init.c` + `src/include/libobject/net/ssh/ssh_kex.h` | KEXINIT payload 编解码（RFC 4253 §7.1）|
+| 新增 | `src/net/ssh/wire.c` + `src/include/libobject/net/ssh/ssh_wire.h` | 线格式编码（uint32/string/mpint）|
+| 新增 | `src/net/ssh/kex_crypto.c` + `src/include/libobject/net/ssh/ssh_kex_crypto.h` | exchange hash H、KDF、curve25519 共享密钥 |
 | 新增 | `src/net/ssh/Transport.c` | 报文编解码、序号、加密/MAC 管线、状态机 |
 | 新增 | `src/include/libobject/net/ssh/Transport.h` | `SSH_Transport` 类声明（vtable + 属性）|
 | 新增 | `src/net/ssh/Kex.c` | KEXINIT 协商、curve25519 / DH-group14、密钥派生（HKDF）|
@@ -531,6 +533,7 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 | `tests/encoding/test_hmac.c` | `test_hmac_sha256` / `test_hmac_sha512` | RFC 4231 case 1/2/6（SHA256）+ case 1（SHA512）|
 | `tests/crypto/test_ed25519.c` | `test_ed25519_pubkey` / `_sign` / `_verify` / `_negative` | RFC 8032 向量 1~3 + 负向 |
 | `tests/net/test_ssh_packet.c` | `test_ssh_packet_roundtrip` / `_negative` | 报文填充/长度/截断/缓冲边界 |
+| `tests/net/test_ssh_kex_crypto.c` | `test_ssh_wire` / `_kex_hash` / `_kex_derive` / `_curve25519` | 线格式、H/A~F 与 Python 对照、RFC 7748 共享密钥 |
 | `tests/net/test_ssh_kex.c` | `test_ssh_kexinit_roundtrip` / `_negative` | KEXINIT 编解码、截断/超长/尾部冗余 |
 | `tests/net/test_ssh_algo.c` | `test_ssh_algo` | 客户端顺序优先、无交集、前缀不误匹配 |
 | `tests/crypto/test_sign.c` | `test_sign_dispatch` / `_rsa` / `_ed25519` | 门面分派与 RSA/Ed25519 走 OO 接口 |
@@ -554,7 +557,8 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 | X25519 | `src/crypto/kex/x25519.c` + `src/crypto/curve25519/fe25519.c` | ✅ |
 | Ed25519 | `src/crypto/sign/ed25519.c`（RFC 8032 向量 1~3）| ✅ |
 | Sign 门面 | `src/crypto/sign/Sign.c`（`set_alg` + 统一 verify/sign）| ✅ |
-| SSH 报文/协商 | `src/net/ssh/packet.c`、`src/net/ssh/algo.c`、`src/net/ssh/kex_init.c` | ✅（M1 部分）|
+| SSH 报文/协商 | `src/net/ssh/packet.c`、`algo.c`、`kex_init.c`、`wire.c` | ✅（M1 部分）|
+| KEX 密码学 | `src/net/ssh/kex_crypto.c`（H / KDF / curve25519 共享密钥）| ✅（M1 部分）|
 | RSA PKCS#1 v1.5 | `src/crypto/sign/rsa_pkcs1.c`（verify/sign，SHA-256/512）| ✅ |
 | CSPRNG | `src/core/utils/random/rng.c` | 冒烟（非确定性）|
 | limb 核心层 | `src/core/utils/bn/bn_limb.{h,c}`（加/减/比较/乘法/位操作/Montgomery）| ✅ |
