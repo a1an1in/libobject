@@ -27,6 +27,27 @@ static int __sha256_final(Digest *d, uint8_t out[32])
     return d->final(d, out, 32);
 }
 
+static void __put_u32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)(v >> 16);
+    p[2] = (uint8_t)(v >> 8);
+    p[3] = (uint8_t)v;
+}
+
+/* 按 SSH string 编码（uint32 长度 + 数据）流式更新摘要，避免定长缓冲 */
+static int __digest_string(Digest *d, const uint8_t *s, int len)
+{
+    uint8_t hdr[4];
+
+    if (len < 0 || (s == NULL && len > 0)) {
+        return -1;
+    }
+    __put_u32(hdr, (uint32_t)len);
+    return d->update(d, hdr, 4) < 0 ? -1 :
+           (len == 0 ? 1 : d->update(d, s, (unsigned int)len));
+}
+
 int ssh_kex_hash_sha256(const char *v_c, const char *v_s,
                         const uint8_t *i_c, int i_c_len,
                         const uint8_t *i_s, int i_s_len,
@@ -36,9 +57,8 @@ int ssh_kex_hash_sha256(const char *v_c, const char *v_s,
                         const uint8_t *k_mpint, int k_mpint_len,
                         uint8_t out[32])
 {
-    uint8_t buf[256];
     Digest *d = NULL;
-    int off, ret = 0;
+    int ret = 0;
 
     TRY {
         THROW_IF(v_c == NULL || v_s == NULL || out == NULL, -1);
@@ -46,33 +66,13 @@ int ssh_kex_hash_sha256(const char *v_c, const char *v_s,
 
         EXEC(__sha256_init(&d));
 
-        off = 0;
-        EXEC(ssh_wire_put_cstring(buf, sizeof(buf), &off, v_c));
-        EXEC(d->update(d, buf, (unsigned int)off));
-
-        off = 0;
-        EXEC(ssh_wire_put_cstring(buf, sizeof(buf), &off, v_s));
-        EXEC(d->update(d, buf, (unsigned int)off));
-
-        off = 0;
-        EXEC(ssh_wire_put_string(buf, sizeof(buf), &off, i_c, i_c_len));
-        EXEC(d->update(d, buf, (unsigned int)off));
-
-        off = 0;
-        EXEC(ssh_wire_put_string(buf, sizeof(buf), &off, i_s, i_s_len));
-        EXEC(d->update(d, buf, (unsigned int)off));
-
-        off = 0;
-        EXEC(ssh_wire_put_string(buf, sizeof(buf), &off, k_s, k_s_len));
-        EXEC(d->update(d, buf, (unsigned int)off));
-
-        off = 0;
-        EXEC(ssh_wire_put_string(buf, sizeof(buf), &off, q_c, q_c_len));
-        EXEC(d->update(d, buf, (unsigned int)off));
-
-        off = 0;
-        EXEC(ssh_wire_put_string(buf, sizeof(buf), &off, q_s, q_s_len));
-        EXEC(d->update(d, buf, (unsigned int)off));
+        EXEC(__digest_string(d, (const uint8_t *)v_c, (int)strlen(v_c)));
+        EXEC(__digest_string(d, (const uint8_t *)v_s, (int)strlen(v_s)));
+        EXEC(__digest_string(d, i_c, i_c_len));
+        EXEC(__digest_string(d, i_s, i_s_len));
+        EXEC(__digest_string(d, k_s, k_s_len));
+        EXEC(__digest_string(d, q_c, q_c_len));
+        EXEC(__digest_string(d, q_s, q_s_len));
 
         /* K 是已编码的 mpint，直接拼接 */
         EXEC(d->update(d, k_mpint, (unsigned int)k_mpint_len));
@@ -157,23 +157,21 @@ int ssh_curve25519_shared_mpint(const uint8_t priv[32],
                                 const uint8_t peer_pub[32],
                                 uint8_t *out_mpint, int cap, int *out_len)
 {
-    uint8_t shared_le[32];
-    uint8_t shared_be[32];
-    int off = 0, i;
+    uint8_t shared[32];
+    int off = 0;
     int ret = 0;
 
     TRY {
         THROW_IF(priv == NULL || peer_pub == NULL ||
                  out_mpint == NULL || out_len == NULL, -1);
 
-        EXEC(x25519(shared_le, priv, peer_pub));
+        EXEC(x25519(shared, priv, peer_pub));
 
-        /* X25519 输出为小端，mpint 用大端 */
-        for (i = 0; i < 32; i++) {
-            shared_be[i] = shared_le[31 - i];
-        }
-
-        EXEC(ssh_wire_put_mpint(out_mpint, cap, &off, shared_be, 32));
+        /*
+         * RFC 8731 §3.1：X25519 输出的 32 字节按“网络字节序（大端）”
+         * 解释为整数 K，再编码为 mpint——不做字节反转。
+         */
+        EXEC(ssh_wire_put_mpint(out_mpint, cap, &off, shared, 32));
         *out_len = off;
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh_curve25519_shared_mpint failed");

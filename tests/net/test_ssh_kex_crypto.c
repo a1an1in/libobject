@@ -168,7 +168,7 @@ static int test_ssh_curve25519(TEST_ENTRY *entry, void *argc, void *argv)
         /* 与 Bob 公钥的共享密钥（mpint，大端、小端输入转换） */
         EXEC(ssh_curve25519_shared_mpint(alice_priv, bob_pub, out, sizeof(out), &out_len));
         THROW_IF(!__check_hex(out, out_len,
-            "000000204217161e3c9bf076339ed147c9217ee0250f3580f43b8e72e12dcea45b9d5d4a"), -1);
+            "000000204a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"), -1);
 
         /* 随机密钥对可用（两次不同） */
         {

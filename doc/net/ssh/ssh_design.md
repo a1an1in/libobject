@@ -540,6 +540,7 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 | `tests/net/test_ssh_kex_session.c` | `test_ssh_banner` / `_kex_negotiate` / `_ecdh_payload` | banner、协商顺序/无交集、ECDH 往返/截断 |
 | `tests/net/test_ssh_hostkey.c` | `test_ssh_hostkey_ed25519` / `_rsa` / `_negative` | 主机密钥解析、Ed25519/RSA 验签、篡改/截断/算法拒绝 |
 | `tests/net/test_ssh_transport.c` | `test_ssh_transport_handshake` / `_negative` / `_encrypted` | banner→KEXINIT→ECDH→验签→NEWKEYS 端到端、A~F 对照、篡改签名/拒绝主机密钥、加密收发/MAC 校验 |
+| `tests/net/test_ssh_live.c` | `test_ssh_live` | 真实 OpenSSH 互通（`LIBOBJECT_SSH_HOST/PORT`，未设置则跳过）：握手 + `ssh-userauth` 服务接受 |
 | `tests/net/test_ssh_kex_crypto.c` | `test_ssh_wire` / `_kex_hash` / `_kex_derive` / `_curve25519` | 线格式、H/A~F 与 Python 对照、RFC 7748 共享密钥 |
 | `tests/net/test_ssh_kex.c` | `test_ssh_kexinit_roundtrip` / `_negative` | KEXINIT 编解码、截断/超长/尾部冗余 |
 | `tests/net/test_ssh_algo.c` | `test_ssh_algo` | 客户端顺序优先、无交集、前缀不误匹配 |
@@ -570,6 +571,7 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 | 主机密钥/验签 | `hostkey.c`（Ed25519 / rsa-sha2-256/512，拒绝 ssh-rsa）| ✅（M1 部分）|
 | 传输层握手 | `transport.c`、`kex_session.c`（banner/KEXINIT/ECDH/NEWKEYS/密钥派生）| ✅（M1 部分）|
 | 加密报文管线 | `transport.c`（AES-CTR + HMAC-SHA256、序号、MAC 校验）| ✅（M1 部分）|
+| 真实互通 | `test_ssh_live`（docker OpenSSH：banner/KEX/NEWKEYS/ssh-userauth）| ✅（M1 验收）|
 | RSA PKCS#1 v1.5 | `src/crypto/sign/rsa_pkcs1.c`（verify/sign，SHA-256/512）| ✅ |
 | CSPRNG | `src/core/utils/random/rng.c` | 冒烟（非确定性）|
 | limb 核心层 | `src/core/utils/bn/bn_limb.{h,c}`（加/减/比较/乘法/位操作/Montgomery）| ✅ |
