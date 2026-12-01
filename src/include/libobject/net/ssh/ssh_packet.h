@@ -23,6 +23,11 @@
 int ssh_packet_encode(uint8_t *out, int out_cap, int *out_len,
                       uint8_t msg_type, const uint8_t *body, int body_len);
 
+/* 指定块大小编码：加密阶段 cipher block 为 16，明文阶段为 8 */
+int ssh_packet_encode_ex(uint8_t *out, int out_cap, int *out_len,
+                         uint8_t msg_type, const uint8_t *body, int body_len,
+                         int block_size);
+
 /* 解码：成功返回 1，*consumed = 4 + packet_length；数据不完整返回 -1 */
 int ssh_packet_decode(const uint8_t *in, int in_len, int *consumed,
                       uint8_t *msg_type, uint8_t *body, int body_cap,

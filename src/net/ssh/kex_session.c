@@ -265,6 +265,7 @@ int ssh_kex_session_run(ssh_transport_t *t)
         }
 
         t->keys_ready = 1;
+        EXEC(ssh_transport_activate_keys(t));
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh_kex_session_run failed");
     }

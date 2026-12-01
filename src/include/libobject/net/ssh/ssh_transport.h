@@ -23,6 +23,9 @@
 #define SSH_TRANSPORT_IV_MAX         16
 #define SSH_TRANSPORT_MAC_MAX        32
 
+#define SSH_TRANSPORT_CLIENT 0
+#define SSH_TRANSPORT_SERVER 1
+
 /* RFC 4250 message numbers（首版用到） */
 #define SSH_MSG_DISCONNECT           1
 #define SSH_MSG_IGNORE               2
@@ -95,6 +98,11 @@ typedef struct ssh_transport_s {
     uint32_t seq_out;
     uint32_t seq_in;
     int keys_ready;
+    int role;                              /* SSH_TRANSPORT_CLIENT / SERVER */
+
+    /* 加密管线对象（Skcipher Ctr(Aes)），由 activate_keys 创建 */
+    void *cipher_out;
+    void *cipher_in;
 } ssh_transport_t;
 
 int ssh_transport_init(ssh_transport_t *t,
@@ -112,5 +120,11 @@ int ssh_transport_send_packet(ssh_transport_t *t, uint8_t msg_type,
                               const uint8_t *body, int body_len);
 int ssh_transport_recv_packet(ssh_transport_t *t, uint8_t *msg_type,
                               uint8_t *body, int body_cap, int *body_len);
+
+/* 按 role + 派生密钥创建 AES-CTR 收发对象（可在 rekey 后重复调用） */
+int ssh_transport_activate_keys(ssh_transport_t *t);
+
+/* 释放加密对象（不关闭 I/O） */
+void ssh_transport_deinit(ssh_transport_t *t);
 
 #endif

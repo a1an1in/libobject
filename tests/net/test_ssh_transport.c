@@ -475,6 +475,8 @@ static int test_ssh_transport_handshake(TEST_ENTRY *entry, void *argc, void *arg
         THROW_IF(memcmp(t.session_id, s->h, sizeof(s->h)) != 0, -1);
 
         EXEC(__check_derived_keys(&t, s));
+
+        ssh_transport_deinit(&t);
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh transport handshake test failed");
     }
@@ -534,3 +536,152 @@ static int test_ssh_transport_negative(TEST_ENTRY *entry, void *argc, void *argv
     return ret;
 }
 REGISTER_TEST_FUNC(test_ssh_transport_negative);
+
+/* ------------------------------------------------------------------ *
+ * 加密管线 loopback：握手后的 cipher 两端各持一份，验证加解密与 MAC
+ * ------------------------------------------------------------------ */
+
+typedef struct byte_buf_s {
+    uint8_t data[8192];
+    int len, pos;
+} byte_buf_t;
+
+typedef struct endpoint_s {
+    byte_buf_t *tx;
+    byte_buf_t *rx;
+} endpoint_t;
+
+static int __bb_put(byte_buf_t *b, const uint8_t *p, int len)
+{
+    if (b->len + len > (int)sizeof(b->data)) {
+        return -1;
+    }
+    memcpy(b->data + b->len, p, (size_t)len);
+    b->len += len;
+
+    return len;
+}
+
+static int __bb_get(byte_buf_t *b, uint8_t *p, int len)
+{
+    if (b->len - b->pos < len) {
+        return -1;
+    }
+    memcpy(p, b->data + b->pos, (size_t)len);
+    b->pos += len;
+
+    return len;
+}
+
+static int __ep_write(void *ctx, const uint8_t *buf, int len)
+{
+    endpoint_t *ep = (endpoint_t *)ctx;
+
+    return __bb_put(ep->tx, buf, len);
+}
+
+static int __ep_read(void *ctx, uint8_t *buf, int len)
+{
+    endpoint_t *ep = (endpoint_t *)ctx;
+
+    return __bb_get(ep->rx, buf, len);
+}
+
+static int test_ssh_transport_encrypted(TEST_ENTRY *entry, void *argc, void *argv)
+{
+    fake_server_t *s = NULL;
+    ssh_transport_t client, peer;
+    byte_buf_t c2s, s2c;
+    endpoint_t client_ep, peer_ep;
+    uint8_t body[256];
+    uint8_t msg_type;
+    int body_len;
+    int i, ret = 0;
+
+    TRY {
+        s = calloc(1, sizeof(*s));
+        THROW_IF(s == NULL, -1);
+        EXEC(__fs_init(s, 0));
+        EXEC(ssh_transport_init(&client, __cli_write, __cli_read, s,
+                                "libobject", NULL));
+        EXEC(ssh_transport_exchange_banner(&client));
+        EXEC(ssh_kex_session_run(&client));
+
+        /* 复制一份 transport 作为服务端；两端各自创建 cipher */
+        memcpy(&peer, &client, sizeof(peer));
+        peer.role = SSH_TRANSPORT_SERVER;
+        peer.cipher_out = NULL;
+        peer.cipher_in = NULL;
+        peer.seq_in = client.seq_out;      /* 客户端已发 3 个明文包 */
+        peer.seq_out = client.seq_in;      /* 服务端已发 3 个明文包 */
+        EXEC(ssh_transport_activate_keys(&peer));
+
+        memset(&c2s, 0, sizeof(c2s));
+        memset(&s2c, 0, sizeof(s2c));
+        client_ep.tx = &c2s;
+        client_ep.rx = &s2c;
+        peer_ep.tx = &s2c;
+        peer_ep.rx = &c2s;
+
+        client.write = __ep_write;
+        client.read = __ep_read;
+        client.io_ctx = &client_ep;
+        peer.write = __ep_write;
+        peer.read = __ep_read;
+        peer.io_ctx = &peer_ep;
+
+        /* 客户端 -> 服务端（小包） */
+        EXEC(ssh_transport_send_packet(&client, SSH_MSG_IGNORE,
+                                       (const uint8_t *)"hello ssh", 9));
+        EXEC(ssh_transport_recv_packet(&peer, &msg_type, body, sizeof(body),
+                                       &body_len));
+        THROW_IF(msg_type != SSH_MSG_IGNORE || body_len != 9, -1);
+        THROW_IF(memcmp(body, "hello ssh", 9) != 0, -1);
+        THROW_IF(client.seq_out != 4 || peer.seq_in != 4, -1);
+
+        /* 服务端 -> 客户端（小包） */
+        EXEC(ssh_transport_send_packet(&peer, SSH_MSG_DEBUG,
+                                       (const uint8_t *)"pong", 4));
+        EXEC(ssh_transport_recv_packet(&client, &msg_type, body, sizeof(body),
+                                       &body_len));
+        THROW_IF(msg_type != SSH_MSG_DEBUG || body_len != 4, -1);
+        THROW_IF(memcmp(body, "pong", 4) != 0, -1);
+        THROW_IF(peer.seq_out != 4 || client.seq_in != 4, -1);
+
+        /* 双向各再发一个跨多块的包，验证 CTR 计数与序号连续 */
+        for (i = 0; i < 100; i++) {
+            body[i] = (uint8_t)i;
+        }
+        EXEC(ssh_transport_send_packet(&client, SSH_MSG_IGNORE,
+                                       body, 100));
+        EXEC(ssh_transport_recv_packet(&peer, &msg_type, body, sizeof(body),
+                                       &body_len));
+        THROW_IF(msg_type != SSH_MSG_IGNORE || body_len != 100, -1);
+        for (i = 0; i < 100; i++) {
+            THROW_IF(body[i] != (uint8_t)i, -1);
+        }
+
+        EXEC(ssh_transport_send_packet(&peer, SSH_MSG_DEBUG, body, 100));
+        EXEC(ssh_transport_recv_packet(&client, &msg_type, body, sizeof(body),
+                                       &body_len));
+        THROW_IF(msg_type != SSH_MSG_DEBUG || body_len != 100, -1);
+
+        /* MAC 被篡改：接收必须失败 */
+        EXEC(ssh_transport_send_packet(&client, SSH_MSG_IGNORE,
+                                       (const uint8_t *)"mac-test", 8));
+        THROW_IF(c2s.len <= c2s.pos, -1);
+        c2s.data[c2s.len - 1] ^= 0x01;
+        THROW_IF(ssh_transport_recv_packet(&peer, &msg_type, body,
+                                           sizeof(body), &body_len) > 0, -1);
+
+        ssh_transport_deinit(&peer);
+        ssh_transport_deinit(&client);
+    } CATCH (ret) {
+        dbg_str(DBG_ERROR, "ssh transport encrypted test failed");
+    }
+
+    free(s);
+
+    return ret;
+}
+REGISTER_TEST_FUNC(test_ssh_transport_encrypted);

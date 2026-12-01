@@ -21,8 +21,9 @@ static uint32_t __get_u32(const uint8_t *p)
            ((uint32_t)p[2] << 8) | (uint32_t)p[3];
 }
 
-int ssh_packet_encode(uint8_t *out, int out_cap, int *out_len,
-                      uint8_t msg_type, const uint8_t *body, int body_len)
+int ssh_packet_encode_ex(uint8_t *out, int out_cap, int *out_len,
+                         uint8_t msg_type, const uint8_t *body, int body_len,
+                         int block_size)
 {
     int payload_len, pad, packet_len, total;
     int ret = 0;
@@ -31,16 +32,18 @@ int ssh_packet_encode(uint8_t *out, int out_cap, int *out_len,
         THROW_IF(out == NULL || out_len == NULL, -1);
         THROW_IF(body == NULL && body_len > 0, -1);
         THROW_IF(body_len < 0, -1);
+        THROW_IF(block_size < SSH_PACKET_BLOCK || block_size > 32, -1);
 
         payload_len = 1 + body_len;              /* msg_type + body */
-        pad = SSH_PACKET_BLOCK - ((5 + payload_len) % SSH_PACKET_BLOCK);
+        pad = block_size - ((5 + payload_len) % block_size);
         if (pad < 4) {
-            pad += SSH_PACKET_BLOCK;
+            pad += block_size;
         }
         /* packet_length 覆盖 padding_length + payload + padding */
         packet_len = 1 + payload_len + pad;
         total = 4 + packet_len;
         THROW_IF(total > out_cap || total > SSH_PACKET_MAX, -1);
+        THROW_IF((total % block_size) != 0, -1);
 
         __put_u32(out, (uint32_t)packet_len);
         out[4] = (uint8_t)pad;
@@ -58,6 +61,13 @@ int ssh_packet_encode(uint8_t *out, int out_cap, int *out_len,
     }
 
     return ret;
+}
+
+int ssh_packet_encode(uint8_t *out, int out_cap, int *out_len,
+                      uint8_t msg_type, const uint8_t *body, int body_len)
+{
+    return ssh_packet_encode_ex(out, out_cap, out_len, msg_type,
+                                body, body_len, SSH_PACKET_BLOCK);
 }
 
 int ssh_packet_decode(const uint8_t *in, int in_len, int *consumed,
