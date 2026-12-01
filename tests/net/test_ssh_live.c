@@ -18,7 +18,43 @@
 #include <libobject/net/ssh/ssh_transport.h>
 #include <libobject/net/ssh/ssh_kex_session.h>
 #include <libobject/net/ssh/ssh_auth.h>
+#include <libobject/net/ssh/ssh_channel.h>
 #include <libobject/net/ssh/ssh_wire.h>
+
+typedef struct live_out_s {
+    char out[4096];
+    int out_len;
+    char err[2048];
+    int err_len;
+} live_out_t;
+
+static int __on_stdout(void *ctx, const uint8_t *data, int len)
+{
+    live_out_t *o = (live_out_t *)ctx;
+
+    if (o->out_len + len >= (int)sizeof(o->out)) {
+        return -1;
+    }
+    memcpy(o->out + o->out_len, data, (size_t)len);
+    o->out_len += len;
+    o->out[o->out_len] = '\0';
+
+    return 1;
+}
+
+static int __on_stderr(void *ctx, const uint8_t *data, int len)
+{
+    live_out_t *o = (live_out_t *)ctx;
+
+    if (o->err_len + len >= (int)sizeof(o->err)) {
+        return -1;
+    }
+    memcpy(o->err + o->err_len, data, (size_t)len);
+    o->err_len += len;
+    o->err[o->err_len] = '\0';
+
+    return 1;
+}
 
 static int __sock_write(void *ctx, const uint8_t *buf, int len)
 {
@@ -46,6 +82,8 @@ static int test_ssh_live(TEST_ENTRY *entry, void *argc, void *argv)
     const char *user = getenv("LIBOBJECT_SSH_USER");
     const char *password = getenv("LIBOBJECT_SSH_PASSWORD");
     char methods[256] = {0};
+    live_out_t out;
+    ssh_channel_t ch;
     int ret = 0;
 
     if (host == NULL) {
@@ -84,6 +122,23 @@ static int test_ssh_live(TEST_ENTRY *entry, void *argc, void *argv)
                 EXEC(ssh_auth_password(&t, user, password));
                 dbg_str(DBG_INFO, "ssh live: password auth ok (user '%s')",
                         user);
+
+                memset(&out, 0, sizeof(out));
+                EXEC(ssh_channel_open_session(&ch, &t));
+                ch.on_stdout = __on_stdout;
+                ch.on_stderr = __on_stderr;
+                ch.ctx = &out;
+
+                EXEC(ssh_channel_exec(&ch, "echo hello-ssh; "
+                                           "echo err-ssh >&2; exit 7"));
+                EXEC(ssh_channel_run(&ch));
+
+                THROW_IF(strstr(out.out, "hello-ssh") == NULL, -1);
+                THROW_IF(strstr(out.err, "err-ssh") == NULL, -1);
+                THROW_IF(!ch.got_exit_status || ch.exit_status != 7, -1);
+
+                dbg_str(DBG_INFO, "ssh live: exec ok, stdout='%s', stderr='%s', "
+                        "exit=%d", out.out, out.err, ch.exit_status);
             }
         }
     } CATCH (ret) {
