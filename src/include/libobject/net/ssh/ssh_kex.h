@@ -39,4 +39,20 @@ int ssh_kexinit_encode(uint8_t *out, int out_cap, int *out_len,
 /* 解码 payload 本体（不含消息类型）；成功返回 1，数据不完整返回 -1 */
 int ssh_kexinit_decode(const uint8_t *in, int in_len, ssh_kexinit_t *init);
 
+/* 协商结果（按客户端偏好顺序选出的算法名） */
+typedef struct ssh_kex_negotiated_s {
+    char kex[SSH_KEXINIT_NAME_MAX];
+    char hostkey[SSH_KEXINIT_NAME_MAX];
+    char enc_c2s[SSH_KEXINIT_NAME_MAX];
+    char enc_s2c[SSH_KEXINIT_NAME_MAX];
+    char mac_c2s[SSH_KEXINIT_NAME_MAX];
+    char mac_s2c[SSH_KEXINIT_NAME_MAX];
+    char comp_c2s[SSH_KEXINIT_NAME_MAX];
+    char comp_s2c[SSH_KEXINIT_NAME_MAX];
+} ssh_kex_negotiated_t;
+
+/* 按客户端列表顺序协商；成功返回 1，无交集返回负值 */
+int ssh_kex_negotiate(const ssh_kexinit_t *client, const ssh_kexinit_t *server,
+                      ssh_kex_negotiated_t *out);
+
 #endif
