@@ -6,20 +6,7 @@
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/mockery/mockery.h>
 #include <libobject/core/utils/bn/big_number.h>
-
-static int __hex2bin(const char *hex, uint8_t *out, int out_size)
-{
-    int i, len = (int)strlen(hex) / 2;
-
-    if (len > out_size) return -1;
-    for (i = 0; i < len; i++) {
-        unsigned int v;
-        if (sscanf(hex + i * 2, "%2x", &v) != 1) return -1;
-        out[i] = (uint8_t)v;
-    }
-
-    return len;
-}
+#include <libobject/encoding/hex.h>
 
 static int __check_mod(const char *a_hex, const char *mod_hex, const char *expect_hex)
 {
@@ -28,9 +15,9 @@ static int __check_mod(const char *a_hex, const char *mod_hex, const char *expec
     int ret = 0;
 
     TRY {
-        a_len = __hex2bin(a_hex, a, sizeof(a));
-        mod_len = __hex2bin(mod_hex, m, sizeof(m));
-        expect_len = __hex2bin(expect_hex, expect, sizeof(expect));
+        a_len = hex_decode(a_hex, a, sizeof(a));
+        mod_len = hex_decode(mod_hex, m, sizeof(m));
+        expect_len = hex_decode(expect_hex, expect, sizeof(expect));
         THROW_IF(a_len <= 0 || mod_len <= 0, -1);
         THROW_IF(expect_len != mod_len, -1);
 

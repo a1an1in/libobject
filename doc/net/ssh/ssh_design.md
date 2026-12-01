@@ -53,7 +53,7 @@
 | 对称加密框架 | `Skcipher` + `SkcipherAlgo` / `SkcipherMode`（[`Skcipher.h`](../../src/include/libobject/crypto/Skcipher.h)） | 复用框架；按 `SkcipherModeCbc.c` 的样式**新增 CTR 模式** |
 | AES | [`Aes.c`](../../src/crypto/skcipher/Aes.c)（现只有 ECB/CBC） | 复用 AES 内核，补 CTR 即可满足首版 `aes*-ctr` |
 | 摘要框架 | `Digest` + `Digest_Sha1.c`（[`Digest.h`](../../src/include/libobject/encoding/Digest.h)） | 按同模式新增 `Digest_Sha256.c` / `Digest_Sha512.c` |
-| 编解码 | [`base64.h`](../../src/include/libobject/encoding/base64.h)（encode/decode 都有） | known_hosts 公钥解析、公钥导出 |
+| 编解码 | [`base64.h`](../../src/include/libobject/encoding/base64.h)（encode/decode）、[`hex.h`](../../src/include/libobject/encoding/hex.h) | known_hosts 公钥解析、公钥导出、KAT 向量解码 |
 | 文件 | [`File.h`](../../src/include/libobject/core/io/File.h) | 读取 `~/.ssh/known_hosts`、私钥文件 |
 | CLI | `Command` + `add_option` + `REGISTER_APP_CMD`（参考 [`Vpn_Command.c`](../../src/net/vpn/Vpn_Command.c)） | 新增 `ssh` 子命令，参数风格一致（`--id/-i` 这类长短选项）|
 | 测试框架 | `REGISTER_TEST_FUNC`（[`mockery.h`](../../src/include/libobject/mockery/mockery.h)）、`tests/test_compat.h` | 新增 `tests/net/test_ssh.c` |
@@ -533,6 +533,7 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 | `tests/encoding/test_hmac.c` | `test_hmac_sha256` / `test_hmac_sha512` | RFC 4231 case 1/2/6（SHA256）+ case 1（SHA512）|
 | `tests/crypto/test_ed25519.c` | `test_ed25519_pubkey` / `_sign` / `_verify` / `_negative` | RFC 8032 向量 1~3 + 负向 |
 | `tests/net/test_ssh_packet.c` | `test_ssh_packet_roundtrip` / `_negative` | 报文填充/长度/截断/缓冲边界 |
+| `tests/encoding/test_hex.c` | `test_hex` | hex 编解码（大小写/奇数长度/非法字符/缓冲）|
 | `tests/net/test_ssh_kex_crypto.c` | `test_ssh_wire` / `_kex_hash` / `_kex_derive` / `_curve25519` | 线格式、H/A~F 与 Python 对照、RFC 7748 共享密钥 |
 | `tests/net/test_ssh_kex.c` | `test_ssh_kexinit_roundtrip` / `_negative` | KEXINIT 编解码、截断/超长/尾部冗余 |
 | `tests/net/test_ssh_algo.c` | `test_ssh_algo` | 客户端顺序优先、无交集、前缀不误匹配 |

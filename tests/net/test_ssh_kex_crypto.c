@@ -7,25 +7,13 @@
 #include <libobject/mockery/mockery.h>
 #include <libobject/net/ssh/ssh_wire.h>
 #include <libobject/net/ssh/ssh_kex_crypto.h>
-
-static int __hex2bin(const char *hex, uint8_t *out, int out_size)
-{
-    int i, len = (int)strlen(hex) / 2;
-
-    if (len > out_size) return -1;
-    for (i = 0; i < len; i++) {
-        unsigned int v;
-        if (sscanf(hex + i * 2, "%2x", &v) != 1) return -1;
-        out[i] = (uint8_t)v;
-    }
-
-    return len;
-}
+#include <libobject/crypto/x25519.h>
+#include <libobject/encoding/hex.h>
 
 static int __check_hex(const uint8_t *buf, int len, const char *expect_hex)
 {
     uint8_t expect[512];
-    int n = __hex2bin(expect_hex, expect, sizeof(expect));
+    int n = hex_decode(expect_hex, expect, sizeof(expect));
 
     if (n != len) {
         return 0;
@@ -108,7 +96,7 @@ static int test_ssh_kex_hash(TEST_ENTRY *entry, void *argc, void *argv)
 
     TRY {
         __fill_inputs(i_c, i_s, k_s, q_c, q_s);
-        THROW_IF(__hex2bin("000000081234567890abcdef", k_mpint, sizeof(k_mpint)) != 12, -1);
+        THROW_IF(hex_decode("000000081234567890abcdef", k_mpint, sizeof(k_mpint)) != 12, -1);
 
         EXEC(ssh_kex_hash_sha256("SSH-2.0-test", "SSH-2.0-server",
                                  i_c, 32, i_s, 32, k_s, 32,
@@ -140,9 +128,9 @@ static int test_ssh_kex_derive(TEST_ENTRY *entry, void *argc, void *argv)
     int ret = 0;
 
     TRY {
-        THROW_IF(__hex2bin("85d85b37e03c9cd67e1c6de0ab66f1fa095dda1cf695ddfe7fe1b3e8aa82d6e6",
+        THROW_IF(hex_decode("85d85b37e03c9cd67e1c6de0ab66f1fa095dda1cf695ddfe7fe1b3e8aa82d6e6",
                            h, 32) != 32, -1);
-        THROW_IF(__hex2bin("000000081234567890abcdef", k_mpint, sizeof(k_mpint)) != 12, -1);
+        THROW_IF(hex_decode("000000081234567890abcdef", k_mpint, sizeof(k_mpint)) != 12, -1);
 
         for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
             EXEC(ssh_kex_derive_sha256(k_mpint, 12, h, 32, h, cases[i].letter,
@@ -166,11 +154,11 @@ static int test_ssh_curve25519(TEST_ENTRY *entry, void *argc, void *argv)
     int ret = 0;
 
     TRY {
-        THROW_IF(__hex2bin("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+        THROW_IF(hex_decode("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
                            alice_priv, 32) != 32, -1);
-        THROW_IF(__hex2bin("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
+        THROW_IF(hex_decode("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
                            expect_pub, 32) != 32, -1);
-        THROW_IF(__hex2bin("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+        THROW_IF(hex_decode("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
                            bob_pub, 32) != 32, -1);
 
         /* 固定私钥 -> RFC 7748 Alice 公钥 */

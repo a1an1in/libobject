@@ -6,6 +6,7 @@
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/mockery/mockery.h>
 #include <libobject/crypto/ed25519.h>
+#include <libobject/encoding/hex.h>
 
 typedef struct {
     const char *seed;
@@ -41,20 +42,6 @@ static const ed_case_t g_cases[] = {
 
 #define ED_CASE_NUM (sizeof(g_cases) / sizeof(g_cases[0]))
 
-static int __hex2bin(const char *hex, uint8_t *out, int out_size)
-{
-    int i, len = (int)strlen(hex) / 2;
-
-    if (len > out_size) return -1;
-    for (i = 0; i < len; i++) {
-        unsigned int v;
-        if (sscanf(hex + i * 2, "%2x", &v) != 1) return -1;
-        out[i] = (uint8_t)v;
-    }
-
-    return len;
-}
-
 static int test_ed25519_pubkey(TEST_ENTRY *entry, void *argc, void *argv)
 {
     uint8_t seed[32], expect[32], pub[32];
@@ -63,8 +50,8 @@ static int test_ed25519_pubkey(TEST_ENTRY *entry, void *argc, void *argv)
 
     TRY {
         for (i = 0; i < ED_CASE_NUM; i++) {
-            THROW_IF(__hex2bin(g_cases[i].seed, seed, 32) != 32, -1);
-            THROW_IF(__hex2bin(g_cases[i].pub, expect, 32) != 32, -1);
+            THROW_IF(hex_decode(g_cases[i].seed, seed, 32) != 32, -1);
+            THROW_IF(hex_decode(g_cases[i].pub, expect, 32) != 32, -1);
             EXEC(ed25519_pubkey_from_seed(pub, seed));
             THROW_IF(memcmp(pub, expect, 32) != 0, -1);
         }
@@ -87,10 +74,10 @@ static int test_ed25519_sign(TEST_ENTRY *entry, void *argc, void *argv)
 
     TRY {
         for (i = 0; i < ED_CASE_NUM; i++) {
-            THROW_IF(__hex2bin(g_cases[i].seed, seed, 32) != 32, -1);
-            THROW_IF(__hex2bin(g_cases[i].pub, pub, 32) != 32, -1);
-            THROW_IF(__hex2bin(g_cases[i].sig, expect_sig, 64) != 64, -1);
-            msg_len = __hex2bin(g_cases[i].msg, msg, sizeof(msg));
+            THROW_IF(hex_decode(g_cases[i].seed, seed, 32) != 32, -1);
+            THROW_IF(hex_decode(g_cases[i].pub, pub, 32) != 32, -1);
+            THROW_IF(hex_decode(g_cases[i].sig, expect_sig, 64) != 64, -1);
+            msg_len = hex_decode(g_cases[i].msg, msg, sizeof(msg));
             THROW_IF(msg_len < 0, -1);
 
             memcpy(priv, seed, 32);
@@ -116,9 +103,9 @@ static int test_ed25519_verify(TEST_ENTRY *entry, void *argc, void *argv)
 
     TRY {
         for (i = 0; i < ED_CASE_NUM; i++) {
-            THROW_IF(__hex2bin(g_cases[i].pub, pub, 32) != 32, -1);
-            THROW_IF(__hex2bin(g_cases[i].sig, sig, 64) != 64, -1);
-            msg_len = __hex2bin(g_cases[i].msg, msg, sizeof(msg));
+            THROW_IF(hex_decode(g_cases[i].pub, pub, 32) != 32, -1);
+            THROW_IF(hex_decode(g_cases[i].sig, sig, 64) != 64, -1);
+            msg_len = hex_decode(g_cases[i].msg, msg, sizeof(msg));
             THROW_IF(msg_len < 0, -1);
 
             EXEC(ed25519_verify(pub, msg, msg_len, sig));
@@ -138,10 +125,10 @@ static int test_ed25519_negative(TEST_ENTRY *entry, void *argc, void *argv)
     int ret;
 
     TRY {
-        THROW_IF(__hex2bin(g_cases[1].seed, seed, 32) != 32, -1);
-        THROW_IF(__hex2bin(g_cases[1].pub, pub, 32) != 32, -1);
-        THROW_IF(__hex2bin(g_cases[1].sig, sig, 64) != 64, -1);
-        msg_len = __hex2bin(g_cases[1].msg, msg, sizeof(msg));
+        THROW_IF(hex_decode(g_cases[1].seed, seed, 32) != 32, -1);
+        THROW_IF(hex_decode(g_cases[1].pub, pub, 32) != 32, -1);
+        THROW_IF(hex_decode(g_cases[1].sig, sig, 64) != 64, -1);
+        msg_len = hex_decode(g_cases[1].msg, msg, sizeof(msg));
 
         /* 篡改签名 */
         memcpy(bad, sig, 64);

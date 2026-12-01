@@ -10,20 +10,7 @@
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/mockery/mockery.h>
 #include <libobject/crypto/Skcipher.h>
-
-static int __hex2bin(const char *hex, uint8_t *out, int out_size)
-{
-    int i, len = (int)strlen(hex) / 2;
-
-    if (len > out_size) return -1;
-    for (i = 0; i < len; i++) {
-        unsigned int v;
-        if (sscanf(hex + i * 2, "%2x", &v) != 1) return -1;
-        out[i] = (uint8_t)v;
-    }
-
-    return len;
-}
+#include <libobject/encoding/hex.h>
 
 static int __check_ctr(int key_len, const char *key_hex, const char *iv_hex,
                        const char *in_hex, const char *expect_hex, int chunk)
@@ -34,11 +21,11 @@ static int __check_ctr(int key_len, const char *key_hex, const char *iv_hex,
     int in_len, expect_len, i, ret;
 
     TRY {
-        THROW_IF(__hex2bin(key_hex, key, sizeof(key)) != key_len, -1);
-        THROW_IF(__hex2bin(iv_hex, iv, sizeof(iv)) != 16, -1);
-        in_len = __hex2bin(in_hex, in, sizeof(in));
+        THROW_IF(hex_decode(key_hex, key, sizeof(key)) != key_len, -1);
+        THROW_IF(hex_decode(iv_hex, iv, sizeof(iv)) != 16, -1);
+        in_len = hex_decode(in_hex, in, sizeof(in));
         THROW_IF(in_len <= 0, -1);
-        expect_len = __hex2bin(expect_hex, expect, sizeof(expect));
+        expect_len = hex_decode(expect_hex, expect, sizeof(expect));
         THROW_IF(expect_len != in_len, -1);
 
         sk = object_new(allocator, "Skcipher", NULL);

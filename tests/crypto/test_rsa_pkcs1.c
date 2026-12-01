@@ -6,6 +6,7 @@
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/mockery/mockery.h>
 #include <libobject/crypto/rsa_pkcs1.h>
+#include <libobject/encoding/hex.h>
 
 #define RSA_N_HEX \
     "80c6aa0854594d1f4308041054365eef9acbc08852eb9744431079701776c3561" \
@@ -34,29 +35,15 @@
 static const char *g_msg = "libobject ssh rsa test message";
 static const uint8_t g_e[3] = { 0x01, 0x00, 0x01 };
 
-static int __hex2bin(const char *hex, uint8_t *out, int out_size)
-{
-    int i, len = (int)strlen(hex) / 2;
-
-    if (len > out_size) return -1;
-    for (i = 0; i < len; i++) {
-        unsigned int v;
-        if (sscanf(hex + i * 2, "%2x", &v) != 1) return -1;
-        out[i] = (uint8_t)v;
-    }
-
-    return len;
-}
-
 static int test_rsa_pkcs1_verify(TEST_ENTRY *entry, void *argc, void *argv)
 {
     uint8_t n[128], sig256[128], sig512[128];
     int ret = 0;
 
     TRY {
-        THROW_IF(__hex2bin(RSA_N_HEX, n, sizeof(n)) != 128, -1);
-        THROW_IF(__hex2bin(SIG256_HEX, sig256, sizeof(sig256)) != 128, -1);
-        THROW_IF(__hex2bin(SIG512_HEX, sig512, sizeof(sig512)) != 128, -1);
+        THROW_IF(hex_decode(RSA_N_HEX, n, sizeof(n)) != 128, -1);
+        THROW_IF(hex_decode(SIG256_HEX, sig256, sizeof(sig256)) != 128, -1);
+        THROW_IF(hex_decode(SIG512_HEX, sig512, sizeof(sig512)) != 128, -1);
 
         EXEC(rsa_pkcs1_verify(RSA_HASH_SHA256, n, 128, g_e, 3,
                               (const uint8_t *)g_msg, (int)strlen(g_msg),
@@ -81,10 +68,10 @@ static int test_rsa_pkcs1_sign(TEST_ENTRY *entry, void *argc, void *argv)
     int sig_len, ret = 0;
 
     TRY {
-        THROW_IF(__hex2bin(RSA_N_HEX, n, sizeof(n)) != 128, -1);
-        THROW_IF(__hex2bin(RSA_D_HEX, d, sizeof(d)) != 128, -1);
-        THROW_IF(__hex2bin(SIG256_HEX, expect256, sizeof(expect256)) != 128, -1);
-        THROW_IF(__hex2bin(SIG512_HEX, expect512, sizeof(expect512)) != 128, -1);
+        THROW_IF(hex_decode(RSA_N_HEX, n, sizeof(n)) != 128, -1);
+        THROW_IF(hex_decode(RSA_D_HEX, d, sizeof(d)) != 128, -1);
+        THROW_IF(hex_decode(SIG256_HEX, expect256, sizeof(expect256)) != 128, -1);
+        THROW_IF(hex_decode(SIG512_HEX, expect512, sizeof(expect512)) != 128, -1);
 
         /* PKCS#1 v1.5 是确定性签名：同输入必须得到相同字节 */
         sig_len = sizeof(sig);
@@ -115,8 +102,8 @@ static int test_rsa_pkcs1_negative(TEST_ENTRY *entry, void *argc, void *argv)
     int ret;
 
     TRY {
-        THROW_IF(__hex2bin(RSA_N_HEX, n, sizeof(n)) != 128, -1);
-        THROW_IF(__hex2bin(SIG256_HEX, sig, sizeof(sig)) != 128, -1);
+        THROW_IF(hex_decode(RSA_N_HEX, n, sizeof(n)) != 128, -1);
+        THROW_IF(hex_decode(SIG256_HEX, sig, sizeof(sig)) != 128, -1);
 
         /* 篡改签名 */
         memcpy(bad, sig, 128);

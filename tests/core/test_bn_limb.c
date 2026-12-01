@@ -6,6 +6,7 @@
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/mockery/mockery.h>
 #include <libobject/core/utils/bn/bn_limb.h>
+#include <libobject/encoding/hex.h>
 
 static int __limbs_equal(const bn_limb_t *a, const bn_limb_t *b, int n)
 {
@@ -134,20 +135,6 @@ static int test_bn_limb_mont(TEST_ENTRY *entry, void *argc, void *argv)
 }
 REGISTER_TEST_FUNC(test_bn_limb_mont);
 
-static int __hex2be(const char *hex, uint8_t *out, int out_size)
-{
-    int i, len = (int)strlen(hex) / 2;
-
-    if (len > out_size) return -1;
-    for (i = 0; i < len; i++) {
-        unsigned int v;
-        if (sscanf(hex + i * 2, "%2x", &v) != 1) return -1;
-        out[i] = (uint8_t)v;
-    }
-
-    return len;
-}
-
 /* 128-bit Montgomery 已知答案（与 Python pow 对照生成） */
 static int __mont128_case(const char *m_hex, const char *a_hex, const char *b_hex,
                           const char *expect_hex, uint32_t n0inv)
@@ -157,10 +144,10 @@ static int __mont128_case(const char *m_hex, const char *a_hex, const char *b_he
     int ret = 0;
 
     TRY {
-        THROW_IF(__hex2be(m_hex, m_be, 16) != 16, -1);
-        THROW_IF(__hex2be(a_hex, a_be, 16) != 16, -1);
-        THROW_IF(__hex2be(b_hex, b_be, 16) != 16, -1);
-        THROW_IF(__hex2be(expect_hex, e_be, 16) != 16, -1);
+        THROW_IF(hex_decode(m_hex, m_be, 16) != 16, -1);
+        THROW_IF(hex_decode(a_hex, a_be, 16) != 16, -1);
+        THROW_IF(hex_decode(b_hex, b_be, 16) != 16, -1);
+        THROW_IF(hex_decode(expect_hex, e_be, 16) != 16, -1);
 
         bn_limb_from_be(m, 4, m_be, 16);
         bn_limb_from_be(a, 4, a_be, 16);

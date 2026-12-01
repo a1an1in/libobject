@@ -6,20 +6,7 @@
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/mockery/mockery.h>
 #include <libobject/crypto/x25519.h>
-
-static int __hex2bin(const char *hex, uint8_t *out, int out_size)
-{
-    int i, len = (int)strlen(hex) / 2;
-
-    if (len > out_size) return -1;
-    for (i = 0; i < len; i++) {
-        unsigned int v;
-        if (sscanf(hex + i * 2, "%2x", &v) != 1) return -1;
-        out[i] = (uint8_t)v;
-    }
-
-    return len;
-}
+#include <libobject/encoding/hex.h>
 
 static int __x25519_check(const char *scalar_hex, const char *point_hex,
                           const char *expect_hex)
@@ -28,9 +15,9 @@ static int __x25519_check(const char *scalar_hex, const char *point_hex,
     int ret = 0;
 
     TRY {
-        THROW_IF(__hex2bin(scalar_hex, scalar, 32) != 32, -1);
-        THROW_IF(__hex2bin(point_hex, point, 32) != 32, -1);
-        THROW_IF(__hex2bin(expect_hex, expect, 32) != 32, -1);
+        THROW_IF(hex_decode(scalar_hex, scalar, 32) != 32, -1);
+        THROW_IF(hex_decode(point_hex, point, 32) != 32, -1);
+        THROW_IF(hex_decode(expect_hex, expect, 32) != 32, -1);
         EXEC(x25519(out, scalar, point));
         THROW_IF(memcmp(out, expect, 32) != 0, -1);
     } CATCH (ret) {
@@ -73,18 +60,18 @@ static int test_x25519_dh(TEST_ENTRY *entry, void *argc, void *argv)
 
     TRY {
         /* RFC 7748 §6.1：Alice/Bob 公私钥与共享密钥 */
-        THROW_IF(__hex2bin("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+        THROW_IF(hex_decode("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
                            alice_priv, 32) != 32, -1);
-        THROW_IF(__hex2bin("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb",
+        THROW_IF(hex_decode("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb",
                            bob_priv, 32) != 32, -1);
 
         EXEC(x25519_base(alice_pub, alice_priv));
         EXEC(x25519_base(bob_pub, bob_priv));
 
-        THROW_IF(__hex2bin("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
+        THROW_IF(hex_decode("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
                            expect, 32) != 32, -1);
         THROW_IF(memcmp(alice_pub, expect, 32) != 0, -1);
-        THROW_IF(__hex2bin("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+        THROW_IF(hex_decode("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
                            expect, 32) != 32, -1);
         THROW_IF(memcmp(bob_pub, expect, 32) != 0, -1);
 
@@ -92,7 +79,7 @@ static int test_x25519_dh(TEST_ENTRY *entry, void *argc, void *argv)
         EXEC(x25519(s2, bob_priv, alice_pub));
         THROW_IF(memcmp(s1, s2, 32) != 0, -1);
 
-        THROW_IF(__hex2bin("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
+        THROW_IF(hex_decode("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
                            expect, 32) != 32, -1);
         THROW_IF(memcmp(s1, expect, 32) != 0, -1);
     } CATCH (ret) {

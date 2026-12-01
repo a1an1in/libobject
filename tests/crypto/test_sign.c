@@ -8,6 +8,7 @@
 #include <libobject/crypto/Sign.h>
 #include <libobject/crypto/rsa_pkcs1.h>
 #include <libobject/crypto/ed25519.h>
+#include <libobject/encoding/hex.h>
 
 #define RSA_N_HEX \
     "80c6aa0854594d1f4308041054365eef9acbc08852eb9744431079701776c3561" \
@@ -28,20 +29,6 @@
     "c27c8f1bbac9cb33bd25ffe4d8e9b88d5c4028c21251ac3b2b048ca1cbe82c1d"
 
 static const char *g_msg = "libobject ssh rsa test message";
-
-static int __hex2bin(const char *hex, uint8_t *out, int out_size)
-{
-    int i, len = (int)strlen(hex) / 2;
-
-    if (len > out_size) return -1;
-    for (i = 0; i < len; i++) {
-        unsigned int v;
-        if (sscanf(hex + i * 2, "%2x", &v) != 1) return -1;
-        out[i] = (uint8_t)v;
-    }
-
-    return len;
-}
 
 static int test_sign_dispatch(TEST_ENTRY *entry, void *argc, void *argv)
 {
@@ -83,9 +70,9 @@ static int test_sign_rsa(TEST_ENTRY *entry, void *argc, void *argv)
     int sig_len, ret;
 
     TRY {
-        THROW_IF(__hex2bin(RSA_N_HEX, n, sizeof(n)) != 128, -1);
-        THROW_IF(__hex2bin(RSA_D_HEX, d, sizeof(d)) != 128, -1);
-        THROW_IF(__hex2bin(RSA_SIG_HEX, expect, sizeof(expect)) != 128, -1);
+        THROW_IF(hex_decode(RSA_N_HEX, n, sizeof(n)) != 128, -1);
+        THROW_IF(hex_decode(RSA_D_HEX, d, sizeof(d)) != 128, -1);
+        THROW_IF(hex_decode(RSA_SIG_HEX, expect, sizeof(expect)) != 128, -1);
 
         sign = object_new(allocator, "Sign", NULL);
         THROW_IF(sign == NULL, -1);
@@ -134,11 +121,11 @@ static int test_sign_ed25519(TEST_ENTRY *entry, void *argc, void *argv)
     int sig_len, ret;
 
     TRY {
-        THROW_IF(__hex2bin("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        THROW_IF(hex_decode("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
                            seed, 32) != 32, -1);
-        THROW_IF(__hex2bin("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+        THROW_IF(hex_decode("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
                            pub, 32) != 32, -1);
-        THROW_IF(__hex2bin(
+        THROW_IF(hex_decode(
             "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
             "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00",
             expect, 64) != 64, -1);
