@@ -71,6 +71,7 @@
 | 新增 | `src/net/ssh/banner.c` + `src/include/libobject/net/ssh/ssh_banner.h` | 版本串生成/解析 |
 | 新增 | `src/net/ssh/kex_negotiate.c` | KEXINIT 算法协商 |
 | 新增 | `src/net/ssh/kex_ecdh.c` + `src/include/libobject/net/ssh/ssh_kex_ecdh.h` | KEX_ECDH_INIT/REPLY payload |
+| 新增 | `src/net/ssh/hostkey.c` + `src/include/libobject/net/ssh/ssh_hostkey.h` | 主机密钥/签名 blob 解析与 KEX 验签 |
 | 新增 | `src/net/ssh/Transport.c` | 报文编解码、序号、加密/MAC 管线、状态机 |
 | 新增 | `src/include/libobject/net/ssh/Transport.h` | `SSH_Transport` 类声明（vtable + 属性）|
 | 新增 | `src/net/ssh/Kex.c` | KEXINIT 协商、curve25519 / DH-group14、密钥派生（HKDF）|
@@ -538,6 +539,7 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 | `tests/net/test_ssh_packet.c` | `test_ssh_packet_roundtrip` / `_negative` | 报文填充/长度/截断/缓冲边界 |
 | `tests/encoding/test_hex.c` | `test_hex` | hex 编解码（大小写/奇数长度/非法字符/缓冲）|
 | `tests/net/test_ssh_kex_session.c` | `test_ssh_banner` / `_kex_negotiate` / `_ecdh_payload` | banner、协商顺序/无交集、ECDH 往返/截断 |
+| `tests/net/test_ssh_hostkey.c` | `test_ssh_hostkey_ed25519` / `_rsa` / `_negative` | 主机密钥解析、Ed25519/RSA 验签、篡改/截断/算法拒绝 |
 | `tests/net/test_ssh_kex_crypto.c` | `test_ssh_wire` / `_kex_hash` / `_kex_derive` / `_curve25519` | 线格式、H/A~F 与 Python 对照、RFC 7748 共享密钥 |
 | `tests/net/test_ssh_kex.c` | `test_ssh_kexinit_roundtrip` / `_negative` | KEXINIT 编解码、截断/超长/尾部冗余 |
 | `tests/net/test_ssh_algo.c` | `test_ssh_algo` | 客户端顺序优先、无交集、前缀不误匹配 |
@@ -565,6 +567,7 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 | SSH 报文/协商 | `src/net/ssh/packet.c`、`algo.c`、`kex_init.c`、`wire.c` | ✅（M1 部分）|
 | KEX 密码学 | `src/net/ssh/kex_crypto.c`（H / KDF / curve25519 共享密钥）| ✅（M1 部分）|
 | banner / 协商 / ECDH 报文 | `banner.c`、`kex_negotiate.c`、`kex_ecdh.c` | ✅（M1 部分）|
+| 主机密钥/验签 | `hostkey.c`（Ed25519 / rsa-sha2-256/512，拒绝 ssh-rsa）| ✅（M1 部分）|
 | RSA PKCS#1 v1.5 | `src/crypto/sign/rsa_pkcs1.c`（verify/sign，SHA-256/512）| ✅ |
 | CSPRNG | `src/core/utils/random/rng.c` | 冒烟（非确定性）|
 | limb 核心层 | `src/core/utils/bn/bn_limb.{h,c}`（加/减/比较/乘法/位操作/Montgomery）| ✅ |
