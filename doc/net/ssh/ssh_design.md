@@ -74,7 +74,7 @@
 | 新增 | `src/net/ssh/hostkey.c` + `src/include/libobject/net/ssh/ssh_hostkey.h` | 主机密钥/签名 blob 解析与 KEX 验签 |
 | 新增 | `src/net/ssh/transport.c` + `src/include/libobject/net/ssh/ssh_transport.h` | banner、明文/加密报文收发（AES-CTR + HMAC-SHA256）、会话密钥 |
 | 新增 | `src/net/ssh/kex_session.c` + `src/include/libobject/net/ssh/ssh_kex_session.h` | 客户端 KEX 会话：KEXINIT、curve25519、验签、NEWKEYS、密钥派生 |
-| 新增 | `src/net/ssh/Auth.c` | `none`/password/keyboard-interactive/publickey |
+| 新增 | `src/net/ssh/auth.c` + `src/include/libobject/net/ssh/ssh_auth.h` | 服务请求、none 探测、password 认证（首版）|
 | 新增 | `src/net/ssh/Channel.c` | channel 打开、窗口、exec、exit-status |
 | 新增 | `src/net/ssh/SSH_Internal.h` | 常量、状态枚举、算法表、内部结构（对齐 `Vpn_Internal.h`）|
 | 重写 | `src/net/ssh/Client.c` | 对外 `SSH_Client` 类：配置、连接、执行、销毁 |
@@ -540,7 +540,7 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 | `tests/net/test_ssh_kex_session.c` | `test_ssh_banner` / `_kex_negotiate` / `_ecdh_payload` | banner、协商顺序/无交集、ECDH 往返/截断 |
 | `tests/net/test_ssh_hostkey.c` | `test_ssh_hostkey_ed25519` / `_rsa` / `_negative` | 主机密钥解析、Ed25519/RSA 验签、篡改/截断/算法拒绝 |
 | `tests/net/test_ssh_transport.c` | `test_ssh_transport_handshake` / `_negative` / `_encrypted` | banner→KEXINIT→ECDH→验签→NEWKEYS 端到端、A~F 对照、篡改签名/拒绝主机密钥、加密收发/MAC 校验 |
-| `tests/net/test_ssh_live.c` | `test_ssh_live` | 真实 OpenSSH 互通（`LIBOBJECT_SSH_HOST/PORT`，未设置则跳过）：握手 + `ssh-userauth` 服务接受 |
+| `tests/net/test_ssh_live.c` | `test_ssh_live` | 真实 OpenSSH 互通（`LIBOBJECT_SSH_HOST/PORT[/USER/PASSWORD]`，未设置则跳过）：握手 + 服务接受 + 可选 none/password 认证 |
 | `tests/net/test_ssh_kex_crypto.c` | `test_ssh_wire` / `_kex_hash` / `_kex_derive` / `_curve25519` | 线格式、H/A~F 与 Python 对照、RFC 7748 共享密钥 |
 | `tests/net/test_ssh_kex.c` | `test_ssh_kexinit_roundtrip` / `_negative` | KEXINIT 编解码、截断/超长/尾部冗余 |
 | `tests/net/test_ssh_algo.c` | `test_ssh_algo` | 客户端顺序优先、无交集、前缀不误匹配 |
@@ -572,6 +572,7 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 | 传输层握手 | `transport.c`、`kex_session.c`（banner/KEXINIT/ECDH/NEWKEYS/密钥派生）| ✅（M1 部分）|
 | 加密报文管线 | `transport.c`（AES-CTR + HMAC-SHA256、序号、MAC 校验）| ✅（M1 部分）|
 | 真实互通 | `test_ssh_live`（docker OpenSSH：banner/KEX/NEWKEYS/ssh-userauth）| ✅（M1 验收）|
+| 认证 | `auth.c`（service request / none 探测 / password）| ✅（M2 部分）|
 | RSA PKCS#1 v1.5 | `src/crypto/sign/rsa_pkcs1.c`（verify/sign，SHA-256/512）| ✅ |
 | CSPRNG | `src/core/utils/random/rng.c` | 冒烟（非确定性）|
 | limb 核心层 | `src/core/utils/bn/bn_limb.{h,c}`（加/减/比较/乘法/位操作/Montgomery）| ✅ |

@@ -17,6 +17,7 @@
 #include <libobject/concurrent/net/Client.h>
 #include <libobject/net/ssh/ssh_transport.h>
 #include <libobject/net/ssh/ssh_kex_session.h>
+#include <libobject/net/ssh/ssh_auth.h>
 #include <libobject/net/ssh/ssh_wire.h>
 
 static int __sock_write(void *ctx, const uint8_t *buf, int len)
@@ -42,9 +43,9 @@ static int test_ssh_live(TEST_ENTRY *entry, void *argc, void *argv)
     const char *port = getenv("LIBOBJECT_SSH_PORT");
     Client *conn = NULL;
     ssh_transport_t t;
-    uint8_t body[64], reply[128];
-    uint8_t msg_type = 0;
-    int body_len = 0, reply_len = 0;
+    const char *user = getenv("LIBOBJECT_SSH_USER");
+    const char *password = getenv("LIBOBJECT_SSH_PASSWORD");
+    char methods[256] = {0};
     int ret = 0;
 
     if (host == NULL) {
@@ -72,18 +73,19 @@ static int test_ssh_live(TEST_ENTRY *entry, void *argc, void *argv)
                 t.negotiated.hostkey, t.negotiated.enc_c2s,
                 t.negotiated.mac_c2s);
 
-        EXEC(ssh_wire_put_cstring(body, sizeof(body), &body_len,
-                                  "ssh-userauth"));
-        EXEC(ssh_transport_send_packet(&t, SSH_MSG_SERVICE_REQUEST,
-                                       body, body_len));
-
-        EXEC(ssh_transport_recv_packet(&t, &msg_type, reply, sizeof(reply),
-                                       &reply_len));
-        THROW_IF(msg_type != SSH_MSG_SERVICE_ACCEPT, -1);
-        THROW_IF(reply_len != body_len, -1);
-        THROW_IF(memcmp(reply, body, (size_t)reply_len) != 0, -1);
-
+        EXEC(ssh_auth_request_service(&t));
         dbg_str(DBG_INFO, "ssh live: ssh-userauth accepted");
+
+        if (user != NULL) {
+            EXEC(ssh_auth_none(&t, user, methods, sizeof(methods)));
+            dbg_str(DBG_INFO, "ssh live: auth methods '%s'", methods);
+
+            if (password != NULL) {
+                EXEC(ssh_auth_password(&t, user, password));
+                dbg_str(DBG_INFO, "ssh live: password auth ok (user '%s')",
+                        user);
+            }
+        }
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh live test failed");
     } FINALLY {
