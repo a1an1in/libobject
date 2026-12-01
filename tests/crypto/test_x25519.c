@@ -5,7 +5,7 @@
 #include <string.h>
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/mockery/mockery.h>
-#include <libobject/crypto/X25519.h>
+#include <libobject/crypto/x25519.h>
 
 static int __hex2bin(const char *hex, uint8_t *out, int out_size)
 {

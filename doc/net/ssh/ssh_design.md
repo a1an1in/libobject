@@ -74,7 +74,7 @@
 | 新增 | `src/net/ssh/SSH_Command.c` + 头 | CLI：`xtools ssh`（见 §9）|
 | 扩展 | `src/encoding/digest/Digest_Sha256.c`、`Digest_Sha512.c` | 摘要（复用 Digest 框架）|
 | 扩展 | `src/crypto/skcipher/SkcipherModeCtr.c` | AES-CTR |
-| 新增 | `src/crypto/sign/{Sign.h,Ed25519.c,RsaPkcs1.c}`、`src/crypto/kex/{X25519.c,DhGroup14.c}`、`src/crypto/aead/Chacha20Poly1305.c`（v2 才需要 AEAD）| 签名/验签与密钥协商，放 `src/crypto` 保持分层（**不复用 Akcipher**，见 §6.4）|
+| 新增 | `src/crypto/sign/Sign.c`（统一门面类）、`src/crypto/sign/{ed25519.c,rsa_pkcs1.c}`、`src/crypto/curve25519/fe25519.{h,c}`、`src/crypto/kex/{x25519.c,DhGroup14.c}`、`src/crypto/aead/chacha20poly1305.c`（v2 才需要 AEAD）| 签名/验签与密钥协商，放 `src/crypto` 保持分层（**不复用 Akcipher**，见 §6.4）|
 | 新增 | `src/core/utils/random/rng.c` | CSPRNG（urandom / BCryptGenRandom），**不要用 `bn_rand`** |
 | 新增 | `src/core/utils/bn/bn_limb.{h,c}` | limb 核心层：加/减/比较/学校乘法/位操作/端序转换/Montgomery |
 | 修改 | `src/core/utils/bn/big_number.c` | 新增 `bn_mod_exp`（基于 limb 层）、`bn_mod`（任意模取模）、`bn_prime`（Miller-Rabin）、CSPRNG 版 `bn_rand` |
@@ -279,8 +279,8 @@ SSH 需要的是两类能力，单独建模块：
 
 | 模块 | 接口 | 首版实现 | 用途 |
 | --- | --- | --- | --- |
-| `src/crypto/sign/` | `verify(algo, pub, msg, sig)` / `sign(algo, priv, msg, digest)` | `Ed25519.c`（必需）、`RsaPkcs1.c`（首版兼容老服务器）| 主机密钥验签、公钥认证签名 |
-| `src/crypto/kex/` | `x25519_shared(priv, peer_pub)` / `dh_group14_shared(...)` | `X25519.c`（必需）、`DhGroup14.c`（兜底）| 密钥交换，产出共享密钥 |
+| `src/crypto/sign/` | `Sign` 类（算法由 `set_alg` 选择）+ `verify/sign` | `ed25519.c`（必需）、`rsa_pkcs1.c`（首版兼容老服务器）| 主机密钥验签、公钥认证签名 |
+| `src/crypto/kex/` | `x25519_shared(priv, peer_pub)` / `dh_group14_shared(...)` | `x25519.c`（必需）、`DhGroup14.c`（兜底）| 密钥交换，产出共享密钥 |
 
 这样做的好处：接口只保留 SSH 真正需要的两个动作；与 `Skcipher`（对称）/`Digest`（摘要）
 形成"对称 / 摘要 / 签名 / 协商"的清晰分类；后期加 ECDSA、PQ 签名只需新增文件，不影响协议层。
@@ -505,7 +505,7 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 
 | 里程碑 | 内容 | 验收标准 |
 | --- | --- | --- |
-| **M0** 原语 | SHA-256/512 ✅、HMAC-SHA256 ✅、AES-CTR ✅、X25519 ✅、CSPRNG ✅、`bn_mod_exp` ✅；**剩余：Ed25519 verify/sign、RSA PKCS#1 verify/sign** | 全部通过 RFC/FIPS 测试向量（KAT）；mockery 单测 |
+| **M0** 原语 | SHA-256/512 ✅、HMAC-SHA256 ✅、AES-CTR ✅、X25519 ✅、Ed25519 ✅、RSA PKCS#1 ✅、CSPRNG ✅、`bn_mod_exp`/`bn_mod`/`bn_prime` ✅ | 全部通过 RFC/FIPS 测试向量（KAT）；mockery 单测 |
 | **M1** 传输层 | banner、KEXINIT 协商、curve25519 密钥交换、报文编解码、strict-kex、rekey | 与 OpenSSH server 完成 KEX 并 NEWKEYS；抓包与 `ssh -vvv` 对照 |
 | **M2** 认证 | none/password/keyboard-interactive/publickey、`server-sig-algs`、banner | 三种认证方式各连通一次；错误密码给出明确错误 |
 | **M3** 通道 | exec、stdout/stderr、窗口调整、exit-status | 远端 `echo ok` 输出/退出码正确；传 10MB 输出不卡死 |
@@ -526,6 +526,9 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 | `tests/encoding/test_digest_sha256.c` | `test_digest_sha256` / `_incremental` | FIPS 180-4 向量（空串/abc/两分块）+ 逐字节增量 |
 | `tests/encoding/test_digest_sha512.c` | `test_digest_sha512` | FIPS 180-4 向量（空串/abc/两分块）|
 | `tests/encoding/test_hmac.c` | `test_hmac_sha256` / `test_hmac_sha512` | RFC 4231 case 1/2/6（SHA256）+ case 1（SHA512）|
+| `tests/crypto/test_ed25519.c` | `test_ed25519_pubkey` / `_sign` / `_verify` / `_negative` | RFC 8032 向量 1~3 + 负向 |
+| `tests/crypto/test_sign.c` | `test_sign_dispatch` / `_rsa` / `_ed25519` | 门面分派与 RSA/Ed25519 走 OO 接口 |
+| `tests/crypto/test_rsa_pkcs1.c` | `test_rsa_pkcs1_verify` / `_sign` / `_negative` | 1024-bit 密钥、SHA-256/512、篡改/错误消息 |
 | `tests/crypto/test_aes_ctr.c` | `test_aes_ctr` | NIST SP 800-38A F.5.1/F.5.3；`Ctr(Aes)` 框架、切片、解密还原 |
 | `tests/crypto/test_x25519.c` | `test_x25519` / `test_x25519_dh` | RFC 7748 §5.2 两组向量 + §6.1 DH |
 | `tests/core/test_bn_mod_exp.c` | `test_bn_mod_exp` / `_invalid` | 小整数/64-bit/128-bit/2048-bit RSA 形状/指数 0/非法输入 |
@@ -542,11 +545,14 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 | SHA-256 / SHA-512 | `src/encoding/digest/{sha256,sha512}.c` + `Digest_Sha256/512.c` | ✅ |
 | HMAC-SHA256/512 | `src/encoding/digest/hmac.c` | ✅ |
 | AES-CTR | `src/crypto/skcipher/SkcipherModeCtr.c`（`Ctr(Aes)`）| ✅ |
-| X25519 | `src/crypto/kex/X25519.c` | ✅ |
+| X25519 | `src/crypto/kex/x25519.c` + `src/crypto/curve25519/fe25519.c` | ✅ |
+| Ed25519 | `src/crypto/sign/ed25519.c`（RFC 8032 向量 1~3）| ✅ |
+| Sign 门面 | `src/crypto/sign/Sign.c`（`set_alg` + 统一 verify/sign）| ✅ |
+| RSA PKCS#1 v1.5 | `src/crypto/sign/rsa_pkcs1.c`（verify/sign，SHA-256/512）| ✅ |
 | CSPRNG | `src/core/utils/random/rng.c` | 冒烟（非确定性）|
 | limb 核心层 | `src/core/utils/bn/bn_limb.{h,c}`（加/减/比较/乘法/位操作/Montgomery）| ✅ |
 | 模幂 / 取模 / 素数 | `src/core/utils/bn/big_number.c`（`bn_mod_exp`、`bn_mod`、`bn_prime`、CSPRNG 版 `bn_rand`）| ✅ |
-| Ed25519 verify/sign、RSA PKCS#1 | 待实现（M0 剩余）| 待补 |
+| ECDSA P-256 / DhGroup14 / 私钥加密格式 | 待实现（后续）| 待补 |
 
 ### 11.2 互通测试（命令行）
 
