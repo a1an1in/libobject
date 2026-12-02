@@ -617,7 +617,163 @@ M6 服务端互通（后续）：用 **OpenSSH / PuTTY / WinSCP** 作为客户�
 | （M6）host key 泄漏/权限 | 主机私钥文件权限检查（非 600 告警）；不支持从命令行传内容 |
 | 协议层写死客户端假设，导致 M6 返工 | §3.1 的双角色约束 + M1 起就按 role 参数实现（即使只有 client 分支）|
 
-## 13. 参考资料
+## 13. 实现约定与设计决策（已落地）
+
+本节记录实现过程中确定、且后续修改必须遵守的约定。
+
+### 13.1 文件与命名
+
+通用编码规范见 [`doc/coding_style.md`](../../coding_style.md)。SSH 模块额外约定：
+
+- 公共 API 与 static helper 统一使用 `ssh_<module>_*` 主语，例如 `ssh_channel_open_session` 与 `ssh_channel_send_window_adjust`；
+- OO 类/vfunc 实现保留 `__construct`、`__deconstruct`、`__connect`、`__exec`、`__run_command` 等 `__` 前缀；
+- 测试入口统一 `test_ssh_*`，测试 helper 按操作对象加主语（`fake_server_*`、`test_client_*`、`bytebuf_*`、`endpoint_*`、`expect_*`）。
+
+### 13.2 `ssh_wire` 读写接口
+
+读写参数形状必须对称：
+
+```c
+ssh_wire_put_u32(out, cap, &off, value);
+ssh_wire_get_u32(in,  in_len, &off, &value);
+
+ssh_wire_put_string(out, cap, &off, s, len);
+ssh_wire_get_string(in,  in_len, &off, &s, &len);
+```
+
+约定：
+
+- **不使用 reader 结构体**，保持读/写参数对称；
+- `u8` / `u32` 是定长类型，不写长度前缀；
+- `string` / `mpint` 是变长类型，写 `uint32` 长度前缀；
+- `get_string` / `get_mpint` 零拷贝，返回指向输入缓冲的指针；
+- `get_cstring` 拷贝到 `char[]`，拒绝内嵌 `NUL`，用于 name-list / 算法名；
+- `get_mpint` 去掉前导 `0`，长度 0 表示整数 0；
+- 所有 `get_*` 失败时不推进 `off`；
+- 边界检查统一使用 `len - off`，避免 `off + n` 溢出；
+- 完整消费由调用方检查：`off == in_len`；
+- 暂不提供 `u64`，避免 `uint64_t` 在 Linux/Windows 头文件中的差异；需要时先统一项目类型。
+
+### 13.3 KEX 分层与协议细节
+
+KEX 相关文件按职责分层：
+
+| 文件 | 职责 |
+| --- | --- |
+| `kex.c` | KEXINIT 编解码、KEXINIT 算法协商、KEX_ECDH_INIT/REPLY payload |
+| `kex_crypto.c` | exchange hash H、KDF A~F、X25519 keypair / shared secret |
+| `kex_session.c` | 客户端握手状态机：KEXINIT→ECDH→验签→NEWKEYS→派生密钥 |
+| `algo.c` | 通用 name-list 选择 |
+
+协议约定：
+
+- `KEXINIT` 是 `SSH_MSG_KEXINIT`（消息号 **20**）；
+  - `ssh_kexinit_encode/decode` 只处理 **payload**，不含消息类型字节；
+  - 消息类型由 `ssh_transport_recv_packet()` 单独返回。
+- `curve25519-sha256` 的共享密钥按 **RFC 8731 §3.1** 处理：
+  - X25519 输出的 32 字节按**网络字节序（大端）**解释为整数 K；
+  - 直接编码为 mpint，**不得反转字节**（反转会导致 H 与 OpenSSH 不一致、验签失败）。
+- exchange hash：
+
+```text
+H = SHA256(string(V_C) || string(V_S) || string(I_C) || string(I_S)
+           || string(K_S) || string(Q_C) || string(Q_S) || mpint(K))
+```
+
+  - `I_C` / `I_S` 是包含消息类型字节的完整 KEXINIT payload。
+- KEXINIT 缓冲：
+  - `SSH_KEXINIT_NAME_MAX = 1024`，`SSH_KEXINIT_LANG_MAX = 256`；
+  - `SSH_TRANSPORT_KEX_BLOB_MAX = 4096`；
+  - Ubuntu 24.04 OpenSSH 的 kex 列表为 265 字节，旧的 256 上限会失败。
+- 主机密钥只接受：
+  - `ssh-ed25519`
+  - `rsa-sha2-256`
+  - `rsa-sha2-512`
+  - 显式拒绝 `ssh-rsa`（SHA-1）。
+- 首版加密套件：
+  - `aes128-ctr` / `aes256-ctr`
+  - `hmac-sha2-256`
+  - `none` 压缩
+- NEWKEYS：
+  - 客户端完成 ECDH + 验签后发送 NEWKEYS，再读取服务端 NEWKEYS；
+  - 双方 NEWKEYS 完成后创建 AES-CTR/HMAC 对象；
+  - 当前未声明 strict-kex，序号不重置。
+
+### 13.4 CLI 约定（`xtools ssh`）
+
+```text
+xtools ssh [-p 端口] [-k 私钥] [-P 密码] [user@]host [远程命令...]
+```
+
+| 项 | 约定 |
+| --- | --- |
+| `-p` | 端口，和 OpenSSH 一致 |
+| `-k` | 未加密的 OpenSSH Ed25519 私钥，走 publickey 认证 |
+| `-P` | 密码认证；这是扩展选项，OpenSSH `ssh` 没有 `-P` |
+| `[user@]host` | 位置参数；省略 user 时使用本机用户名 |
+| `[command...]` | 位置参数，多个 token 用空格拼接为远程命令 |
+| 选项位置 | 只允许在 host 之前；host 之后的 `-l`、`-s` 等属于远程命令 |
+| 引号 | PowerShell 下含 `;` 的命令整体加引号，例如 `-c 'echo a; whoami'` |
+| 退出码 | 远程非 0 时 CLI 以失败状态退出 |
+
+Command 框架对应开关：
+
+```c
+int options_only_before_first_arg;
+```
+
+只有 `SSH_Command` 打开（1），其他命令默认 0，解析行为不变。
+
+### 13.5 认证、通道与测试约定
+
+认证：
+
+- 先请求 `ssh-userauth` 服务，再发送 `USERAUTH_REQUEST`；
+- `none` 用于探测可接受方法；
+- 支持 `password` 和 Ed25519 `publickey`；
+- 跳过 `IGNORE` / `DEBUG` / `EXT_INFO` / `USERAUTH_BANNER`，未知消息显式失败；
+- publickey 签名数据：
+
+```text
+string(session_id) || byte 50 || string(user) || string("ssh-connection")
+|| string("publickey") || byte TRUE || string(alg) || string(pub_blob)
+```
+
+通道：
+
+- 首版只实现 `session` + `exec`；
+- 处理 `GLOBAL_REQUEST`（OpenSSH 的 `hostkeys-00@openssh.com`）时回 `REQUEST_FAILURE`；
+- 处理 `WINDOW_ADJUST`、`DATA`、`EXTENDED_DATA`、`EOF`、`CLOSE`、`exit-status`；
+- 收到数据后回 `WINDOW_ADJUST`，避免大输出卡住。
+
+测试：
+
+- 单元测试入口统一 `test_ssh_*`，放 `tests/net/`；
+- Windows 和 Linux（docker）两平台都要过；
+- 提交前 Windows 全量必须 `exit=0`；
+- 真实互通测试 `test_ssh_live` 默认跳过，通过环境变量启用：
+
+```text
+LIBOBJECT_SSH_HOST
+LIBOBJECT_SSH_PORT
+LIBOBJECT_SSH_USER
+LIBOBJECT_SSH_PASSWORD
+LIBOBJECT_SSH_KEY
+```
+
+- 提交前回退构建自增的 `CMakeLists.txt` / `src/include/libobject/version.h`。
+
+### 13.6 当前不支持的项（避免误用）
+
+- `known_hosts` 校验：CLI 目前接受任意主机密钥，**不可信网络不要使用**；
+- PTY / 交互式 shell：只支持 `exec` 一次性命令；
+- `keyboard-interactive` 认证；
+- RSA 私钥文件、带 passphrase 的加密私钥；
+- rekey、`diffie-hellman-group14-sha256` 兜底；
+- 端口转发（`-L/-R/-D`）、`ProxyJump`；
+- AEAD 套件（`chacha20-poly1305@openssh.com`、AES-GCM）。
+
+## 14. 参考资料
 
 - RFC 4251（架构）、4252（认证）、4253（传输）、4254（连接）
 - RFC 5656（ECDH）、8731（curve25519-sha256）、7748（X25519）、8032（Ed25519）

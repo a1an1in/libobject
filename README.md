@@ -282,6 +282,7 @@ at level 6). More examples: [`doc/test_cmds.md`](doc/test_cmds.md).
 
 The following modules are included in the library. Click on a module name to view its detailed documentation:
 
+- [Coding Style & Design Conventions](./doc/coding_style.md): Naming, file layout, OO/vfunc conventions, error handling and test/CLI rules.
 - [Archive Module](./doc/archive/README.md): Provides archive (packing/unpacking) support, including tar, zip, tgz, tbz2, 7z and squashfs formats.
 - [Argument Module](./doc/argument/README.md): Handles command-line arguments and parameter parsing.
 - [Attacher Module](./doc/attacher/README.md): Platform-specific module for resource attachment (not available on ARM).
