@@ -12,7 +12,7 @@
 #include <libobject/net/ssh/Client.h>
 #include <libobject/net/ssh/SSH_Command.h>
 
-static int __option_str_callback(Option *option, void *opaque)
+static int ssh_command_option_str_callback(Option *option, void *opaque)
 {
     char **slot = (char **)opaque;
 
@@ -24,7 +24,7 @@ static int __option_str_callback(Option *option, void *opaque)
     return 1;
 }
 
-static int __on_stdout(void *ctx, const uint8_t *data, int len)
+static int ssh_command_on_stdout(void *ctx, const uint8_t *data, int len)
 {
     (void)ctx;
     fwrite(data, 1, (size_t)len, stdout);
@@ -33,7 +33,7 @@ static int __on_stdout(void *ctx, const uint8_t *data, int len)
     return 1;
 }
 
-static int __on_stderr(void *ctx, const uint8_t *data, int len)
+static int ssh_command_on_stderr(void *ctx, const uint8_t *data, int len)
 {
     (void)ctx;
     fwrite(data, 1, (size_t)len, stderr);
@@ -42,7 +42,7 @@ static int __on_stderr(void *ctx, const uint8_t *data, int len)
     return 1;
 }
 
-static int __copy_str(char *dst, int cap, const char *src)
+static int ssh_command_copy_str(char *dst, int cap, const char *src)
 {
     int n;
 
@@ -55,7 +55,7 @@ static int __copy_str(char *dst, int cap, const char *src)
 }
 
 /* 把位置参数拼成远程命令（空格分隔） */
-static int __append_token(char *dst, int cap, int *len, const char *token)
+static int ssh_command_append_token(char *dst, int cap, int *len, const char *token)
 {
     int n = (int)strlen(token);
 
@@ -80,19 +80,19 @@ static int __construct(SSH_Command *command, char *init_str)
     c->set(c, "/Command/name", "ssh");
     c->set(c, "/Command/description",
            "SSH client: [user@]host [command...]");
-    /* 主机之后的参数（包括 -l 之类）都属于远程命令 */
-    c->set(c, "/Command/stop_options_at_first_arg", &one);
+    /* 选项只能放在 host 之前；host 之后的 token 都属于远程命令 */
+    c->set(c, "/Command/options_only_before_first_arg", &one);
 
     c->add_argument(c, "", "[user@]host [command...]", NULL, NULL);
 
     c->add_option(c, "--port", "-p", "22",
-                  "target port (default 22)", __option_str_callback,
+                  "target port (default 22)", ssh_command_option_str_callback,
                   &command->port);
     c->add_option(c, "--key", "-k", "",
                   "unencrypted OpenSSH Ed25519 private key (publickey auth)",
-                  __option_str_callback, &command->key);
+                  ssh_command_option_str_callback, &command->key);
     c->add_option(c, "--password", "-P", "",
-                  "login password (password auth)", __option_str_callback,
+                  "login password (password auth)", ssh_command_option_str_callback,
                   &command->password);
 
     return 0;
@@ -135,7 +135,7 @@ static int __run_command(SSH_Command *command)
                 pos_host = at + 1;
             }
         }
-        EXEC(__copy_str(host, sizeof(host), pos_host));
+        EXEC(ssh_command_copy_str(host, sizeof(host), pos_host));
         THROW_IF(host[0] == '\0', -1);
 
         if (user[0] == '\0') {
@@ -145,7 +145,7 @@ static int __run_command(SSH_Command *command)
                 u = getenv("USER");
             }
             THROW_IF(u == NULL || u[0] == '\0', -1);
-            EXEC(__copy_str(user, sizeof(user), u));
+            EXEC(ssh_command_copy_str(user, sizeof(user), u));
         }
 
         for (i = 1; ; i++) {
@@ -159,7 +159,7 @@ static int __run_command(SSH_Command *command)
             if (v == NULL || v[0] == '\0') {
                 break;          /* 自动补齐的空参数 */
             }
-            EXEC(__append_token(cmd, sizeof(cmd), &cmd_len, v));
+            EXEC(ssh_command_append_token(cmd, sizeof(cmd), &cmd_len, v));
         }
         THROW_IF(cmd[0] == '\0', -1);
 
@@ -180,7 +180,7 @@ static int __run_command(SSH_Command *command)
         }
 
         EXEC(client->exec(client, cmd,
-                          __on_stdout, __on_stderr, NULL, &exit_status));
+                          ssh_command_on_stdout, ssh_command_on_stderr, NULL, &exit_status));
 
         if (exit_status != 0) {
             dbg_str(DBG_ERROR, "ssh: remote exit status %d", exit_status);

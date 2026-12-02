@@ -11,7 +11,7 @@
 #include <libobject/net/ssh/ssh_keyfile.h>
 #include <libobject/concurrent/net/Client.h>
 
-static int __client_write(void *ctx, const uint8_t *buf, int len)
+static int ssh_client_write(void *ctx, const uint8_t *buf, int len)
 {
     Client *conn = (Client *)ctx;
     ssize_t n = conn->send(conn, buf, (size_t)len, 0);
@@ -19,7 +19,7 @@ static int __client_write(void *ctx, const uint8_t *buf, int len)
     return n <= 0 ? -1 : (int)n;
 }
 
-static int __client_read(void *ctx, uint8_t *buf, int len)
+static int ssh_client_read(void *ctx, uint8_t *buf, int len)
 {
     Client *conn = (Client *)ctx;
     ssize_t n = conn->recv(conn, buf, (size_t)len, 0);
@@ -84,7 +84,7 @@ static int __connect(SSH_Client *client, const char *host, const char *service)
         EXEC(conn->connect(conn, (char *)host, (char *)service));
 
         EXEC(ssh_transport_init(&client->transport,
-                                __client_write, __client_read, conn,
+                                ssh_client_write, ssh_client_read, conn,
                                 "libobject", NULL));
         EXEC(ssh_transport_exchange_banner(&client->transport));
         EXEC(ssh_kex_session_run(&client->transport));

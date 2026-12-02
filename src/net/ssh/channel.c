@@ -13,51 +13,14 @@
 #define SSH_MSG_REQUEST_SUCCESS 81
 #define SSH_MSG_REQUEST_FAILURE 82
 
-static uint32_t __get_u32(const uint8_t *p)
-{
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-           ((uint32_t)p[2] << 8) | (uint32_t)p[3];
-}
-
-static int __read_u32(const uint8_t *in, int in_len, int *off, uint32_t *v)
-{
-    if (*off + 4 > in_len) {
-        return -1;
-    }
-    *v = __get_u32(in + *off);
-    *off += 4;
-
-    return 1;
-}
-
-static int __read_string(const uint8_t *in, int in_len, int *off,
-                         const uint8_t **s, int *s_len)
-{
-    uint32_t len;
-
-    if (*off + 4 > in_len) {
-        return -1;
-    }
-    len = __get_u32(in + *off);
-    *off += 4;
-    if ((uint32_t)(in_len - *off) < len) {
-        return -1;
-    }
-    *s = in + *off;
-    *s_len = (int)len;
-    *off += (int)len;
-
-    return 1;
-}
-
-static int __skip_transport_msg(uint8_t msg_type)
+static int ssh_channel_skip_transport_msg(uint8_t msg_type)
 {
     return msg_type == SSH_MSG_IGNORE || msg_type == SSH_MSG_DEBUG ||
            msg_type == SSH_MSG_EXT_INFO;
 }
 
 /* OpenSSH 认证成功后会发 hostkeys-00@openssh.com；不支持就回 REQUEST_FAILURE */
-static int __handle_global_request(ssh_transport_t *t,
+static int ssh_channel_handle_global_request(ssh_transport_t *t,
                                    const uint8_t *body, int body_len)
 {
     int off = 0;
@@ -67,7 +30,7 @@ static int __handle_global_request(ssh_transport_t *t,
     int ret = 0;
 
     TRY {
-        EXEC(__read_string(body, body_len, &off, &name, &name_len));
+        EXEC(ssh_wire_get_string(body, body_len, &off, &name, &name_len));
         THROW_IF(off + 1 > body_len, -1);
         want_reply = body[off];
 
@@ -85,7 +48,7 @@ static int __handle_global_request(ssh_transport_t *t,
     return ret;
 }
 
-static int __handle_window_adjust(ssh_channel_t *ch,
+static int ssh_channel_handle_window_adjust(ssh_channel_t *ch,
                                   const uint8_t *body, int body_len)
 {
     int off = 0;
@@ -93,8 +56,8 @@ static int __handle_window_adjust(ssh_channel_t *ch,
     int ret = 0;
 
     TRY {
-        EXEC(__read_u32(body, body_len, &off, &recipient));
-        EXEC(__read_u32(body, body_len, &off, &add));
+        EXEC(ssh_wire_get_u32(body, body_len, &off, &recipient));
+        EXEC(ssh_wire_get_u32(body, body_len, &off, &add));
         if (recipient == ch->local_id) {
             ch->remote_window += add;
         }
@@ -105,7 +68,7 @@ static int __handle_window_adjust(ssh_channel_t *ch,
     return ret;
 }
 
-static int __send_window_adjust(ssh_channel_t *ch, uint32_t bytes)
+static int ssh_channel_send_window_adjust(ssh_channel_t *ch, uint32_t bytes)
 {
     uint8_t body[8];
     int off = 0;
@@ -152,11 +115,11 @@ int ssh_channel_open_session(ssh_channel_t *ch, ssh_transport_t *t)
         for (;;) {
             EXEC(ssh_transport_recv_packet(t, &msg_type, reply,
                                            sizeof(reply), &reply_len));
-            if (__skip_transport_msg(msg_type)) {
+            if (ssh_channel_skip_transport_msg(msg_type)) {
                 continue;
             }
             if (msg_type == SSH_MSG_GLOBAL_REQUEST) {
-                EXEC(__handle_global_request(t, reply, reply_len));
+                EXEC(ssh_channel_handle_global_request(t, reply, reply_len));
                 continue;
             }
             break;
@@ -168,9 +131,9 @@ int ssh_channel_open_session(ssh_channel_t *ch, ssh_transport_t *t)
             const uint8_t *desc = NULL;
             int desc_len = 0;
 
-            EXEC(__read_u32(reply, reply_len, &off, &recipient));
-            EXEC(__read_u32(reply, reply_len, &off, &reason));
-            EXEC(__read_string(reply, reply_len, &off, &desc, &desc_len));
+            EXEC(ssh_wire_get_u32(reply, reply_len, &off, &recipient));
+            EXEC(ssh_wire_get_u32(reply, reply_len, &off, &reason));
+            EXEC(ssh_wire_get_string(reply, reply_len, &off, &desc, &desc_len));
             dbg_str(DBG_ERROR, "ssh channel: open failed, reason=%u, desc='%.*s'",
                     reason, desc_len, desc == NULL ? "" : (const char *)desc);
             THROW(-1);
@@ -181,11 +144,11 @@ int ssh_channel_open_session(ssh_channel_t *ch, ssh_transport_t *t)
             int off = 0;
             uint32_t recipient = 0;
 
-            EXEC(__read_u32(reply, reply_len, &off, &recipient));
+            EXEC(ssh_wire_get_u32(reply, reply_len, &off, &recipient));
             THROW_IF(recipient != ch->local_id, -1);
-            EXEC(__read_u32(reply, reply_len, &off, &ch->remote_id));
-            EXEC(__read_u32(reply, reply_len, &off, &ch->remote_window));
-            EXEC(__read_u32(reply, reply_len, &off, &ch->remote_max_packet));
+            EXEC(ssh_wire_get_u32(reply, reply_len, &off, &ch->remote_id));
+            EXEC(ssh_wire_get_u32(reply, reply_len, &off, &ch->remote_window));
+            EXEC(ssh_wire_get_u32(reply, reply_len, &off, &ch->remote_max_packet));
         }
 
         ch->opened = 1;
@@ -221,15 +184,15 @@ int ssh_channel_exec(ssh_channel_t *ch, const char *command)
         for (;;) {
             EXEC(ssh_transport_recv_packet(ch->transport, &msg_type, reply,
                                            sizeof(reply), &reply_len));
-            if (__skip_transport_msg(msg_type)) {
+            if (ssh_channel_skip_transport_msg(msg_type)) {
                 continue;
             }
             if (msg_type == SSH_MSG_GLOBAL_REQUEST) {
-                EXEC(__handle_global_request(ch->transport, reply, reply_len));
+                EXEC(ssh_channel_handle_global_request(ch->transport, reply, reply_len));
                 continue;
             }
             if (msg_type == SSH_MSG_CHANNEL_WINDOW_ADJUST) {
-                EXEC(__handle_window_adjust(ch, reply, reply_len));
+                EXEC(ssh_channel_handle_window_adjust(ch, reply, reply_len));
                 continue;
             }
             break;
@@ -246,7 +209,7 @@ int ssh_channel_exec(ssh_channel_t *ch, const char *command)
             uint32_t recipient = 0;
 
             THROW_IF(reply_len < 4, -1);
-            EXEC(__read_u32(reply, reply_len, &off, &recipient));
+            EXEC(ssh_wire_get_u32(reply, reply_len, &off, &recipient));
             THROW_IF(recipient != ch->local_id, -1);
         }
         dbg_str(DBG_DETAIL, "ssh channel: exec accepted");
@@ -293,7 +256,7 @@ int ssh_channel_send_data(ssh_channel_t *ch, const uint8_t *data, int len)
     return ret;
 }
 
-static int __handle_request(ssh_channel_t *ch, const uint8_t *body, int body_len)
+static int ssh_channel_handle_request(ssh_channel_t *ch, const uint8_t *body, int body_len)
 {
     int off = 0;
     uint32_t recipient = 0;
@@ -302,9 +265,9 @@ static int __handle_request(ssh_channel_t *ch, const uint8_t *body, int body_len
     int ret = 0;
 
     TRY {
-        EXEC(__read_u32(body, body_len, &off, &recipient));
+        EXEC(ssh_wire_get_u32(body, body_len, &off, &recipient));
         THROW_IF(recipient != ch->local_id, -1);
-        EXEC(__read_string(body, body_len, &off, &req, &req_len));
+        EXEC(ssh_wire_get_string(body, body_len, &off, &req, &req_len));
         THROW_IF(off + 1 > body_len, -1);
         off++;                             /* want_reply */
 
@@ -312,7 +275,7 @@ static int __handle_request(ssh_channel_t *ch, const uint8_t *body, int body_len
             memcmp(req, "exit-status", (size_t)req_len) == 0) {
             uint32_t status = 0;
 
-            EXEC(__read_u32(body, body_len, &off, &status));
+            EXEC(ssh_wire_get_u32(body, body_len, &off, &status));
             ch->exit_status = (int)status;
             ch->got_exit_status = 1;
             dbg_str(DBG_DETAIL, "ssh channel: exit-status %u", status);
@@ -346,7 +309,7 @@ int ssh_channel_run(ssh_channel_t *ch)
 
             switch (msg_type) {
             case SSH_MSG_CHANNEL_WINDOW_ADJUST:
-                EXEC(__handle_window_adjust(ch, body, body_len));
+                EXEC(ssh_channel_handle_window_adjust(ch, body, body_len));
                 break;
             case SSH_MSG_CHANNEL_DATA: {
                 int off = 0;
@@ -354,14 +317,14 @@ int ssh_channel_run(ssh_channel_t *ch)
                 const uint8_t *data = NULL;
                 int data_len = 0;
 
-                EXEC(__read_u32(body, body_len, &off, &recipient));
-                EXEC(__read_string(body, body_len, &off, &data, &data_len));
+                EXEC(ssh_wire_get_u32(body, body_len, &off, &recipient));
+                EXEC(ssh_wire_get_string(body, body_len, &off, &data, &data_len));
                 if (recipient == ch->local_id && data_len > 0) {
                     if (ch->on_stdout != NULL &&
                         ch->on_stdout(ch->ctx, data, data_len) < 0) {
                         THROW(-1);
                     }
-                    EXEC(__send_window_adjust(ch, (uint32_t)data_len));
+                    EXEC(ssh_channel_send_window_adjust(ch, (uint32_t)data_len));
                 }
                 break;
             }
@@ -371,15 +334,15 @@ int ssh_channel_run(ssh_channel_t *ch)
                 const uint8_t *data = NULL;
                 int data_len = 0;
 
-                EXEC(__read_u32(body, body_len, &off, &recipient));
-                EXEC(__read_u32(body, body_len, &off, &data_type));
-                EXEC(__read_string(body, body_len, &off, &data, &data_len));
+                EXEC(ssh_wire_get_u32(body, body_len, &off, &recipient));
+                EXEC(ssh_wire_get_u32(body, body_len, &off, &data_type));
+                EXEC(ssh_wire_get_string(body, body_len, &off, &data, &data_len));
                 if (recipient == ch->local_id && data_len > 0) {
                     if (ch->on_stderr != NULL &&
                         ch->on_stderr(ch->ctx, data, data_len) < 0) {
                         THROW(-1);
                     }
-                    EXEC(__send_window_adjust(ch, (uint32_t)data_len));
+                    EXEC(ssh_channel_send_window_adjust(ch, (uint32_t)data_len));
                 }
                 break;
             }
@@ -403,7 +366,7 @@ int ssh_channel_run(ssh_channel_t *ch)
                 break;
             }
             case SSH_MSG_CHANNEL_REQUEST:
-                EXEC(__handle_request(ch, body, body_len));
+                EXEC(ssh_channel_handle_request(ch, body, body_len));
                 break;
             case SSH_MSG_CHANNEL_SUCCESS:
             case SSH_MSG_CHANNEL_FAILURE:
@@ -411,10 +374,10 @@ int ssh_channel_run(ssh_channel_t *ch)
             case SSH_MSG_REQUEST_FAILURE:
                 break;
             case SSH_MSG_GLOBAL_REQUEST:
-                EXEC(__handle_global_request(ch->transport, body, body_len));
+                EXEC(ssh_channel_handle_global_request(ch->transport, body, body_len));
                 break;
             default:
-                if (!__skip_transport_msg(msg_type)) {
+                if (!ssh_channel_skip_transport_msg(msg_type)) {
                     dbg_str(DBG_DETAIL, "ssh channel: skip msg type %d",
                             msg_type);
                 }

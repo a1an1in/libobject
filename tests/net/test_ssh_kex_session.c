@@ -7,7 +7,6 @@
 #include <libobject/mockery/mockery.h>
 #include <libobject/net/ssh/ssh_banner.h>
 #include <libobject/net/ssh/ssh_kex.h>
-#include <libobject/net/ssh/ssh_kex_ecdh.h>
 
 static int test_ssh_banner(TEST_ENTRY *entry, void *argc, void *argv)
 {
@@ -48,7 +47,7 @@ static int test_ssh_banner(TEST_ENTRY *entry, void *argc, void *argv)
 }
 REGISTER_TEST_FUNC(test_ssh_banner);
 
-static void __fill_kexinit(ssh_kexinit_t *k, const char *kex, const char *hostkey,
+static void kex_session_fill_kexinit(ssh_kexinit_t *k, const char *kex, const char *hostkey,
                            const char *enc, const char *mac)
 {
     memset(k, 0, sizeof(*k));
@@ -70,12 +69,12 @@ static int test_ssh_kex_negotiate(TEST_ENTRY *entry, void *argc, void *argv)
 
     TRY {
         /* 两边顺序不同：按客户端顺序选择 */
-        __fill_kexinit(&c,
+        kex_session_fill_kexinit(&c,
             "curve25519-sha256,diffie-hellman-group14-sha256",
             "ssh-ed25519,rsa-sha2-256",
             "aes128-ctr,aes256-ctr",
             "hmac-sha2-256");
-        __fill_kexinit(&s,
+        kex_session_fill_kexinit(&s,
             "diffie-hellman-group14-sha256,curve25519-sha256",
             "rsa-sha2-256,ssh-ed25519",
             "aes256-ctr,aes128-ctr",
@@ -90,8 +89,8 @@ static int test_ssh_kex_negotiate(TEST_ENTRY *entry, void *argc, void *argv)
         THROW_IF(strcmp(n.comp_c2s, "none") != 0, -1);
 
         /* 无交集 */
-        __fill_kexinit(&c, "kex-x", "ssh-ed25519", "aes128-ctr", "hmac-sha2-256");
-        __fill_kexinit(&s, "kex-y", "ssh-ed25519", "aes128-ctr", "hmac-sha2-256");
+        kex_session_fill_kexinit(&c, "kex-x", "ssh-ed25519", "aes128-ctr", "hmac-sha2-256");
+        kex_session_fill_kexinit(&s, "kex-y", "ssh-ed25519", "aes128-ctr", "hmac-sha2-256");
         THROW_IF(ssh_kex_negotiate(&c, &s, &n) > 0, -1);
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh kex negotiate failed");

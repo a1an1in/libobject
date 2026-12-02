@@ -10,7 +10,7 @@
 #include <libobject/crypto/x25519.h>
 #include <libobject/encoding/hex.h>
 
-static int __check_hex(const uint8_t *buf, int len, const char *expect_hex)
+static int kex_crypto_check_hex(const uint8_t *buf, int len, const char *expect_hex)
 {
     uint8_t expect[512];
     int n = hex_decode(expect_hex, expect, sizeof(expect));
@@ -30,35 +30,35 @@ static int test_ssh_wire(TEST_ENTRY *entry, void *argc, void *argv)
     TRY {
         off = 0;
         EXEC(ssh_wire_put_u32(buf, sizeof(buf), &off, 0x01020304u));
-        THROW_IF(!__check_hex(buf, off, "01020304"), -1);
+        THROW_IF(!kex_crypto_check_hex(buf, off, "01020304"), -1);
 
         off = 0;
         EXEC(ssh_wire_put_string(buf, sizeof(buf), &off,
                                  (const uint8_t *)"abc", 3));
-        THROW_IF(!__check_hex(buf, off, "00000003616263"), -1);
+        THROW_IF(!kex_crypto_check_hex(buf, off, "00000003616263"), -1);
 
         /* mpint：0 */
         off = 0;
         EXEC(ssh_wire_put_mpint(buf, sizeof(buf), &off, (const uint8_t *)"", 0));
-        THROW_IF(!__check_hex(buf, off, "00000000"), -1);
+        THROW_IF(!kex_crypto_check_hex(buf, off, "00000000"), -1);
 
         /* mpint：0x1234 */
         off = 0;
         EXEC(ssh_wire_put_mpint(buf, sizeof(buf), &off,
                                 (const uint8_t *)"\x12\x34", 2));
-        THROW_IF(!__check_hex(buf, off, "000000021234"), -1);
+        THROW_IF(!kex_crypto_check_hex(buf, off, "000000021234"), -1);
 
         /* mpint：0x80 需要补 0x00 */
         off = 0;
         EXEC(ssh_wire_put_mpint(buf, sizeof(buf), &off,
                                 (const uint8_t *)"\x80", 1));
-        THROW_IF(!__check_hex(buf, off, "000000020080"), -1);
+        THROW_IF(!kex_crypto_check_hex(buf, off, "000000020080"), -1);
 
         /* mpint：去前导零 */
         off = 0;
         EXEC(ssh_wire_put_mpint(buf, sizeof(buf), &off,
                                 (const uint8_t *)"\x00\x00\x12\x34", 4));
-        THROW_IF(!__check_hex(buf, off, "000000021234"), -1);
+        THROW_IF(!kex_crypto_check_hex(buf, off, "000000021234"), -1);
 
         /* 缓冲不足 */
         off = 0;
@@ -71,7 +71,7 @@ static int test_ssh_wire(TEST_ENTRY *entry, void *argc, void *argv)
 }
 REGISTER_TEST_FUNC(test_ssh_wire);
 
-static void __fill_inputs(uint8_t *i_c, uint8_t *i_s, uint8_t *k_s,
+static void kex_crypto_fill_inputs(uint8_t *i_c, uint8_t *i_s, uint8_t *k_s,
                           uint8_t *q_c, uint8_t *q_s)
 {
     int i;
@@ -95,13 +95,13 @@ static int test_ssh_kex_hash(TEST_ENTRY *entry, void *argc, void *argv)
     int ret = 0;
 
     TRY {
-        __fill_inputs(i_c, i_s, k_s, q_c, q_s);
+        kex_crypto_fill_inputs(i_c, i_s, k_s, q_c, q_s);
         THROW_IF(hex_decode("000000081234567890abcdef", k_mpint, sizeof(k_mpint)) != 12, -1);
 
-        EXEC(ssh_kex_hash_sha256("SSH-2.0-test", "SSH-2.0-server",
+        EXEC(ssh_kex_crypto_hash_sha256("SSH-2.0-test", "SSH-2.0-server",
                                  i_c, 32, i_s, 32, k_s, 32,
                                  q_c, 32, q_s, 32, k_mpint, 12, h));
-        THROW_IF(!__check_hex(h, 32, expect), -1);
+        THROW_IF(!kex_crypto_check_hex(h, 32, expect), -1);
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh kex hash mismatch");
     }
@@ -133,9 +133,9 @@ static int test_ssh_kex_derive(TEST_ENTRY *entry, void *argc, void *argv)
         THROW_IF(hex_decode("000000081234567890abcdef", k_mpint, sizeof(k_mpint)) != 12, -1);
 
         for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
-            EXEC(ssh_kex_derive_sha256(k_mpint, 12, h, 32, h, cases[i].letter,
+            EXEC(ssh_kex_crypto_derive_sha256(k_mpint, 12, h, 32, h, cases[i].letter,
                                        out, sizeof(out)));
-            THROW_IF(!__check_hex(out, 32, cases[i].expect), -1);
+            THROW_IF(!kex_crypto_check_hex(out, 32, cases[i].expect), -1);
         }
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh kex derive mismatch");
@@ -166,16 +166,16 @@ static int test_ssh_curve25519(TEST_ENTRY *entry, void *argc, void *argv)
         THROW_IF(memcmp(alice_pub, expect_pub, 32) != 0, -1);
 
         /* 与 Bob 公钥的共享密钥（mpint，大端、小端输入转换） */
-        EXEC(ssh_curve25519_shared_mpint(alice_priv, bob_pub, out, sizeof(out), &out_len));
-        THROW_IF(!__check_hex(out, out_len,
+        EXEC(ssh_kex_crypto_curve25519_shared_mpint(alice_priv, bob_pub, out, sizeof(out), &out_len));
+        THROW_IF(!kex_crypto_check_hex(out, out_len,
             "000000204a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"), -1);
 
         /* 随机密钥对可用（两次不同） */
         {
             uint8_t p1[32], q1[32], p2[32], q2[32];
 
-            EXEC(ssh_curve25519_keypair(p1, q1));
-            EXEC(ssh_curve25519_keypair(p2, q2));
+            EXEC(ssh_kex_crypto_curve25519_keypair(p1, q1));
+            EXEC(ssh_kex_crypto_curve25519_keypair(p2, q2));
             THROW_IF(memcmp(p1, p2, 32) == 0, -1);
         }
     } CATCH (ret) {

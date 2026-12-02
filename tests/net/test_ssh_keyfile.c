@@ -20,7 +20,7 @@ static const char *g_pem =
 
 #define KEYFILE_TMP "test_ssh_keyfile.tmp"
 
-static int __write_file(const char *path, const char *data)
+static int keyfile_write_file(const char *path, const char *data)
 {
     FILE *fp = fopen(path, "wb");
     size_t len = strlen(data);
@@ -44,7 +44,7 @@ static int test_ssh_keyfile_ed25519(TEST_ENTRY *entry, void *argc, void *argv)
     int ret = 0;
 
     TRY {
-        EXEC(__write_file(KEYFILE_TMP, g_pem));
+        EXEC(keyfile_write_file(KEYFILE_TMP, g_pem));
         EXEC(ssh_keyfile_load(KEYFILE_TMP, &key));
 
         THROW_IF(strcmp(key.type, "ssh-ed25519") != 0, -1);
@@ -85,7 +85,7 @@ static int test_ssh_keyfile_negative(TEST_ENTRY *entry, void *argc, void *argv)
         THROW_IF(ssh_keyfile_load(KEYFILE_TMP, &key) > 0, -1);
 
         /* 非 PEM 内容 */
-        EXEC(__write_file(KEYFILE_TMP, "not a key\n"));
+        EXEC(keyfile_write_file(KEYFILE_TMP, "not a key\n"));
         THROW_IF(ssh_keyfile_load(KEYFILE_TMP, &key) > 0, -1);
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh keyfile negative test failed");

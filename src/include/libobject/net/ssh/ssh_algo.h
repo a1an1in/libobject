@@ -10,7 +10,7 @@
  */
 
 /* 成功返回 1（out 写入算法名）；无交集返回 0；参数/缓冲错误返回负值 */
-int ssh_choose_algo(const char *client_list, const char *server_list,
+int ssh_algo_choose(const char *client_list, const char *server_list,
                     char *out, int out_size);
 
 #endif

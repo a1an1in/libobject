@@ -19,7 +19,7 @@
 int ssh_hostkey_decode(const uint8_t *blob, int blob_len,
                        sign_key_t *key, char *alg, int alg_cap);
 
-int ssh_signature_decode(const uint8_t *blob, int len,
+int ssh_hostkey_signature_decode(const uint8_t *blob, int len,
                          char *alg, int alg_cap,
                          const uint8_t **sig, int *sig_len);
 

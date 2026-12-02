@@ -10,7 +10,7 @@
 #include <libobject/core/utils/random/rng.h>
 #include <libobject/encoding/Digest_Sha256.h>
 
-static int __sha256_init(Digest **out)
+static int ssh_kex_crypto_sha256_init(Digest **out)
 {
     allocator_t *allocator = allocator_get_default_instance();
 
@@ -22,33 +22,28 @@ static int __sha256_init(Digest **out)
     return (*out)->init(*out);
 }
 
-static int __sha256_final(Digest *d, uint8_t out[32])
+static int ssh_kex_crypto_sha256_final(Digest *d, uint8_t out[32])
 {
     return d->final(d, out, 32);
 }
 
-static void __put_u32(uint8_t *p, uint32_t v)
-{
-    p[0] = (uint8_t)(v >> 24);
-    p[1] = (uint8_t)(v >> 16);
-    p[2] = (uint8_t)(v >> 8);
-    p[3] = (uint8_t)v;
-}
-
 /* 按 SSH string 编码（uint32 长度 + 数据）流式更新摘要，避免定长缓冲 */
-static int __digest_string(Digest *d, const uint8_t *s, int len)
+static int ssh_kex_crypto_digest_string(Digest *d, const uint8_t *s, int len)
 {
     uint8_t hdr[4];
+    int off = 0;
 
     if (len < 0 || (s == NULL && len > 0)) {
         return -1;
     }
-    __put_u32(hdr, (uint32_t)len);
+    if (ssh_wire_put_u32(hdr, sizeof(hdr), &off, (uint32_t)len) < 0) {
+        return -1;
+    }
     return d->update(d, hdr, 4) < 0 ? -1 :
            (len == 0 ? 1 : d->update(d, s, (unsigned int)len));
 }
 
-int ssh_kex_hash_sha256(const char *v_c, const char *v_s,
+int ssh_kex_crypto_hash_sha256(const char *v_c, const char *v_s,
                         const uint8_t *i_c, int i_c_len,
                         const uint8_t *i_s, int i_s_len,
                         const uint8_t *k_s, int k_s_len,
@@ -64,22 +59,22 @@ int ssh_kex_hash_sha256(const char *v_c, const char *v_s,
         THROW_IF(v_c == NULL || v_s == NULL || out == NULL, -1);
         THROW_IF(k_mpint == NULL || k_mpint_len <= 0, -1);
 
-        EXEC(__sha256_init(&d));
+        EXEC(ssh_kex_crypto_sha256_init(&d));
 
-        EXEC(__digest_string(d, (const uint8_t *)v_c, (int)strlen(v_c)));
-        EXEC(__digest_string(d, (const uint8_t *)v_s, (int)strlen(v_s)));
-        EXEC(__digest_string(d, i_c, i_c_len));
-        EXEC(__digest_string(d, i_s, i_s_len));
-        EXEC(__digest_string(d, k_s, k_s_len));
-        EXEC(__digest_string(d, q_c, q_c_len));
-        EXEC(__digest_string(d, q_s, q_s_len));
+        EXEC(ssh_kex_crypto_digest_string(d, (const uint8_t *)v_c, (int)strlen(v_c)));
+        EXEC(ssh_kex_crypto_digest_string(d, (const uint8_t *)v_s, (int)strlen(v_s)));
+        EXEC(ssh_kex_crypto_digest_string(d, i_c, i_c_len));
+        EXEC(ssh_kex_crypto_digest_string(d, i_s, i_s_len));
+        EXEC(ssh_kex_crypto_digest_string(d, k_s, k_s_len));
+        EXEC(ssh_kex_crypto_digest_string(d, q_c, q_c_len));
+        EXEC(ssh_kex_crypto_digest_string(d, q_s, q_s_len));
 
         /* K 是已编码的 mpint，直接拼接 */
         EXEC(d->update(d, k_mpint, (unsigned int)k_mpint_len));
 
-        EXEC(__sha256_final(d, out));
+        EXEC(ssh_kex_crypto_sha256_final(d, out));
     } CATCH (ret) {
-        dbg_str(DBG_ERROR, "ssh_kex_hash_sha256 failed");
+        dbg_str(DBG_ERROR, "ssh_kex_crypto_hash_sha256 failed");
     } FINALLY {
         object_destroy(d);
     }
@@ -87,7 +82,7 @@ int ssh_kex_hash_sha256(const char *v_c, const char *v_s,
     return ret;
 }
 
-int ssh_kex_derive_sha256(const uint8_t *k_mpint, int k_mpint_len,
+int ssh_kex_crypto_derive_sha256(const uint8_t *k_mpint, int k_mpint_len,
                           const uint8_t *h, int h_len,
                           const uint8_t session_id[32],
                           uint8_t letter,
@@ -106,7 +101,7 @@ int ssh_kex_derive_sha256(const uint8_t *k_mpint, int k_mpint_len,
         THROW_IF(out_len <= 0 || out_len > (int)sizeof(prev), -1);
 
         while (copied < out_len) {
-            EXEC(__sha256_init(&d));
+            EXEC(ssh_kex_crypto_sha256_init(&d));
             EXEC(d->update(d, k_mpint, (unsigned int)k_mpint_len));
             EXEC(d->update(d, h, (unsigned int)h_len));
 
@@ -118,7 +113,7 @@ int ssh_kex_derive_sha256(const uint8_t *k_mpint, int k_mpint_len,
                 EXEC(d->update(d, prev, (unsigned int)prev_len));
             }
 
-            EXEC(__sha256_final(d, block));
+            EXEC(ssh_kex_crypto_sha256_final(d, block));
             object_destroy(d);
             d = NULL;
 
@@ -130,7 +125,7 @@ int ssh_kex_derive_sha256(const uint8_t *k_mpint, int k_mpint_len,
             copied += 32;
         }
     } CATCH (ret) {
-        dbg_str(DBG_ERROR, "ssh_kex_derive_sha256 failed");
+        dbg_str(DBG_ERROR, "ssh_kex_crypto_derive_sha256 failed");
     } FINALLY {
         object_destroy(d);
     }
@@ -138,7 +133,7 @@ int ssh_kex_derive_sha256(const uint8_t *k_mpint, int k_mpint_len,
     return ret;
 }
 
-int ssh_curve25519_keypair(uint8_t priv[32], uint8_t pub[32])
+int ssh_kex_crypto_curve25519_keypair(uint8_t priv[32], uint8_t pub[32])
 {
     int ret = 0;
 
@@ -147,13 +142,13 @@ int ssh_curve25519_keypair(uint8_t priv[32], uint8_t pub[32])
         EXEC(rng_bytes(priv, 32));
         EXEC(x25519_base(pub, priv));
     } CATCH (ret) {
-        dbg_str(DBG_ERROR, "ssh_curve25519_keypair failed");
+        dbg_str(DBG_ERROR, "ssh_kex_crypto_curve25519_keypair failed");
     }
 
     return ret;
 }
 
-int ssh_curve25519_shared_mpint(const uint8_t priv[32],
+int ssh_kex_crypto_curve25519_shared_mpint(const uint8_t priv[32],
                                 const uint8_t peer_pub[32],
                                 uint8_t *out_mpint, int cap, int *out_len)
 {
@@ -174,7 +169,7 @@ int ssh_curve25519_shared_mpint(const uint8_t priv[32],
         EXEC(ssh_wire_put_mpint(out_mpint, cap, &off, shared, 32));
         *out_len = off;
     } CATCH (ret) {
-        dbg_str(DBG_ERROR, "ssh_curve25519_shared_mpint failed");
+        dbg_str(DBG_ERROR, "ssh_kex_crypto_curve25519_shared_mpint failed");
     }
 
     return ret;

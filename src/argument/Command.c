@@ -407,7 +407,7 @@ static int __parse_args(Command *command)
     }
 
     for (i = 1; i < command->argc; i++) {
-        if (!(command->stop_options_at_first_arg && arg_cnt >= 1) &&
+        if ((arg_cnt == 0 || !command->options_only_before_first_arg) &&
             __is_arg_option(command, command->argv[i])) {
 
             /*first process option with equal sign*/
@@ -708,7 +708,7 @@ static class_info_entry_t command_class_info[] = {
     Init_Str___Entry(20, Command, name, NULL),
     Init_Str___Entry(21, Command, description, NULL),
     Init_Point_Entry(22, Command, opaque, NULL),
-    Init_S32___Entry(23, Command, stop_options_at_first_arg, NULL),
+    Init_S32___Entry(23, Command, options_only_before_first_arg, NULL),
     Init_End___Entry(24, Command),
 };
 REGISTER_CLASS(Command, command_class_info);

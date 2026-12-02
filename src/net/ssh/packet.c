@@ -5,27 +5,15 @@
 #include <string.h>
 #include <libobject/core/try.h>
 #include <libobject/net/ssh/ssh_packet.h>
+#include <libobject/net/ssh/ssh_wire.h>
 #include <libobject/core/utils/random/rng.h>
-
-static void __put_u32(uint8_t *p, uint32_t v)
-{
-    p[0] = (uint8_t)(v >> 24);
-    p[1] = (uint8_t)(v >> 16);
-    p[2] = (uint8_t)(v >> 8);
-    p[3] = (uint8_t)v;
-}
-
-static uint32_t __get_u32(const uint8_t *p)
-{
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-           ((uint32_t)p[2] << 8) | (uint32_t)p[3];
-}
 
 int ssh_packet_encode_ex(uint8_t *out, int out_cap, int *out_len,
                          uint8_t msg_type, const uint8_t *body, int body_len,
                          int block_size)
 {
     int payload_len, pad, packet_len, total;
+    int hdr_off = 0;
     int ret = 0;
 
     TRY {
@@ -45,7 +33,7 @@ int ssh_packet_encode_ex(uint8_t *out, int out_cap, int *out_len,
         THROW_IF(total > out_cap || total > SSH_PACKET_MAX, -1);
         THROW_IF((total % block_size) != 0, -1);
 
-        __put_u32(out, (uint32_t)packet_len);
+        EXEC(ssh_wire_put_u32(out, out_cap, &hdr_off, (uint32_t)packet_len));
         out[4] = (uint8_t)pad;
         out[5] = msg_type;
         if (body_len > 0) {
@@ -76,6 +64,7 @@ int ssh_packet_decode(const uint8_t *in, int in_len, int *consumed,
 {
     uint32_t packet_len;
     int pad, payload_len;
+    int hdr_off = 0;
     int ret = 0;
 
     TRY {
@@ -84,7 +73,7 @@ int ssh_packet_decode(const uint8_t *in, int in_len, int *consumed,
         THROW_IF(body == NULL && body_cap > 0, -1);
         THROW_IF(in_len < 4, -1);
 
-        packet_len = __get_u32(in);
+        EXEC(ssh_wire_get_u32(in, in_len, &hdr_off, &packet_len));
         THROW_IF(packet_len < 6 || packet_len > SSH_PACKET_MAX - 4, -1);
         THROW_IF(in_len < (int)packet_len + 4, -1);
 

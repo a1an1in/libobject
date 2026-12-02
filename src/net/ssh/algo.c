@@ -6,7 +6,7 @@
 #include <libobject/net/ssh/ssh_algo.h>
 
 /* name 是否作为完整 token 出现在逗号分隔的 list 中 */
-static int __list_has(const char *list, int list_len,
+static int ssh_algo_list_has(const char *list, int list_len,
                       const char *name, int name_len)
 {
     int i = 0;
@@ -26,7 +26,7 @@ static int __list_has(const char *list, int list_len,
     return 0;
 }
 
-int ssh_choose_algo(const char *client_list, const char *server_list,
+int ssh_algo_choose(const char *client_list, const char *server_list,
                     char *out, int out_size)
 {
     int c_len, s_len, i;
@@ -48,7 +48,7 @@ int ssh_choose_algo(const char *client_list, const char *server_list,
         }
         len = i - start;
 
-        if (len > 0 && __list_has(server_list, s_len, client_list + start, len)) {
+        if (len > 0 && ssh_algo_list_has(server_list, s_len, client_list + start, len)) {
             if (len + 1 > out_size) {
                 return -1;
             }

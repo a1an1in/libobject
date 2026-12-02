@@ -15,7 +15,7 @@
 #include <libobject/net/ssh/ssh_packet.h>
 #include <libobject/net/ssh/ssh_wire.h>
 #include <libobject/net/ssh/ssh_kex_crypto.h>
-#include <libobject/net/ssh/ssh_kex_ecdh.h>
+#include <libobject/net/ssh/ssh_kex.h>
 #include <libobject/crypto/Sign.h>
 #include <libobject/encoding/hex.h>
 
@@ -52,13 +52,13 @@ typedef struct fake_server_s {
     int failed;
 } fake_server_t;
 
-static uint32_t __get_u32(const uint8_t *p)
+static uint32_t fake_server_get_u32(const uint8_t *p)
 {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
            ((uint32_t)p[2] << 8) | (uint32_t)p[3];
 }
 
-static int __fs_out_add(fake_server_t *s, const uint8_t *buf, int len)
+static int fake_server_out_add(fake_server_t *s, const uint8_t *buf, int len)
 {
     if (s->out_len + len > FS_BUF) {
         return -1;
@@ -69,7 +69,7 @@ static int __fs_out_add(fake_server_t *s, const uint8_t *buf, int len)
     return 1;
 }
 
-static int __fs_send_packet(fake_server_t *s, uint8_t msg_type,
+static int fake_server_send_packet(fake_server_t *s, uint8_t msg_type,
                             const uint8_t *body, int body_len)
 {
     uint8_t pkt[4096];
@@ -79,7 +79,7 @@ static int __fs_send_packet(fake_server_t *s, uint8_t msg_type,
     TRY {
         EXEC(ssh_packet_encode(pkt, sizeof(pkt), &pkt_len,
                                msg_type, body, body_len));
-        EXEC(__fs_out_add(s, pkt, pkt_len));
+        EXEC(fake_server_out_add(s, pkt, pkt_len));
     } CATCH (ret) {
         s->failed = 1;
     }
@@ -87,7 +87,7 @@ static int __fs_send_packet(fake_server_t *s, uint8_t msg_type,
     return ret;
 }
 
-static int __fs_take_packet(fake_server_t *s, uint8_t *msg_type,
+static int fake_server_take_packet(fake_server_t *s, uint8_t *msg_type,
                             uint8_t *body, int body_cap, int *body_len)
 {
     uint32_t packet_len;
@@ -96,7 +96,7 @@ static int __fs_take_packet(fake_server_t *s, uint8_t *msg_type,
     if (s->in_len - s->in_pos < 4) {
         return 0;
     }
-    packet_len = __get_u32(s->in + s->in_pos);
+    packet_len = fake_server_get_u32(s->in + s->in_pos);
     if (packet_len < 6 || packet_len > SSH_PACKET_MAX - 4) {
         s->failed = 1;
         return -1;
@@ -115,7 +115,7 @@ static int __fs_take_packet(fake_server_t *s, uint8_t *msg_type,
     return 1;
 }
 
-static int __fs_fill_kexinit(fake_server_t *s)
+static int fake_server_fill_kexinit(fake_server_t *s)
 {
     ssh_kexinit_t *k = &s->server_kexinit;
 
@@ -133,7 +133,7 @@ static int __fs_fill_kexinit(fake_server_t *s)
     return 1;
 }
 
-static int __fs_build_hostkey(fake_server_t *s)
+static int fake_server_build_hostkey(fake_server_t *s)
 {
     int off = 0;
     int ret = 0;
@@ -151,7 +151,7 @@ static int __fs_build_hostkey(fake_server_t *s)
     return ret;
 }
 
-static int __fs_sign_h(fake_server_t *s, uint8_t *sig, int *sig_len)
+static int fake_server_sign_h(fake_server_t *s, uint8_t *sig, int *sig_len)
 {
     allocator_t *allocator = allocator_get_default_instance();
     uint8_t priv[64];
@@ -187,7 +187,7 @@ static int __fs_sign_h(fake_server_t *s, uint8_t *sig, int *sig_len)
     return ret;
 }
 
-static int __fs_do_kexinit(fake_server_t *s, const uint8_t *body, int body_len)
+static int fake_server_do_kexinit(fake_server_t *s, const uint8_t *body, int body_len)
 {
     uint8_t out_body[SSH_TRANSPORT_KEX_BLOB_MAX];
     int out_len = 0;
@@ -200,7 +200,7 @@ static int __fs_do_kexinit(fake_server_t *s, const uint8_t *body, int body_len)
         s->i_c_len = body_len + 1;
 
         EXEC(ssh_kexinit_decode(body, body_len, &s->client_kexinit));
-        __fs_fill_kexinit(s);
+        fake_server_fill_kexinit(s);
 
         EXEC(ssh_kexinit_encode(out_body, sizeof(out_body), &out_len,
                                 &s->server_kexinit));
@@ -209,7 +209,7 @@ static int __fs_do_kexinit(fake_server_t *s, const uint8_t *body, int body_len)
         memcpy(s->i_s + 1, out_body, (size_t)out_len);
         s->i_s_len = out_len + 1;
 
-        EXEC(__fs_send_packet(s, SSH_MSG_KEXINIT, out_body, out_len));
+        EXEC(fake_server_send_packet(s, SSH_MSG_KEXINIT, out_body, out_len));
     } CATCH (ret) {
         s->failed = 1;
     }
@@ -217,7 +217,7 @@ static int __fs_do_kexinit(fake_server_t *s, const uint8_t *body, int body_len)
     return ret;
 }
 
-static int __fs_do_ecdh(fake_server_t *s, const uint8_t *body, int body_len)
+static int fake_server_do_ecdh(fake_server_t *s, const uint8_t *body, int body_len)
 {
     uint8_t sig_blob[512], sig[64];
     uint8_t reply[SSH_TRANSPORT_HOSTKEY_MAX + 512];
@@ -227,13 +227,13 @@ static int __fs_do_ecdh(fake_server_t *s, const uint8_t *body, int body_len)
     TRY {
         EXEC(ssh_kex_ecdh_init_decode(body, body_len, s->q_c));
 
-        EXEC(ssh_curve25519_keypair(s->priv, s->q_s));
-        EXEC(ssh_curve25519_shared_mpint(s->priv, s->q_c,
+        EXEC(ssh_kex_crypto_curve25519_keypair(s->priv, s->q_s));
+        EXEC(ssh_kex_crypto_curve25519_shared_mpint(s->priv, s->q_c,
                                          s->k_mpint, sizeof(s->k_mpint),
                                          &s->k_mpint_len));
 
-        EXEC(__fs_build_hostkey(s));
-        EXEC(ssh_kex_hash_sha256(s->v_c, s->v_s,
+        EXEC(fake_server_build_hostkey(s));
+        EXEC(ssh_kex_crypto_hash_sha256(s->v_c, s->v_s,
                                  s->i_c, s->i_c_len,
                                  s->i_s, s->i_s_len,
                                  s->k_s, s->k_s_len,
@@ -241,7 +241,7 @@ static int __fs_do_ecdh(fake_server_t *s, const uint8_t *body, int body_len)
                                  s->q_s, sizeof(s->q_s),
                                  s->k_mpint, s->k_mpint_len, s->h));
 
-        EXEC(__fs_sign_h(s, sig, &sig_len));
+        EXEC(fake_server_sign_h(s, sig, &sig_len));
 
         {
             int off = 0;
@@ -256,8 +256,8 @@ static int __fs_do_ecdh(fake_server_t *s, const uint8_t *body, int body_len)
         EXEC(ssh_kex_ecdh_reply_encode(reply, sizeof(reply), &reply_len,
                                        s->k_s, s->k_s_len,
                                        s->q_s, sig_blob, sig_blob_len));
-        EXEC(__fs_send_packet(s, SSH_MSG_KEX_ECDH_REPLY, reply, reply_len));
-        EXEC(__fs_send_packet(s, SSH_MSG_NEWKEYS, NULL, 0));
+        EXEC(fake_server_send_packet(s, SSH_MSG_KEX_ECDH_REPLY, reply, reply_len));
+        EXEC(fake_server_send_packet(s, SSH_MSG_NEWKEYS, NULL, 0));
     } CATCH (ret) {
         s->failed = 1;
     }
@@ -265,7 +265,7 @@ static int __fs_do_ecdh(fake_server_t *s, const uint8_t *body, int body_len)
     return ret;
 }
 
-static int __fs_pump(fake_server_t *s)
+static int fake_server_pump(fake_server_t *s)
 {
     uint8_t body[4096];
     uint8_t msg_type = 0;
@@ -299,7 +299,7 @@ static int __fs_pump(fake_server_t *s)
             continue;
         }
 
-        r = __fs_take_packet(s, &msg_type, body, sizeof(body), &body_len);
+        r = fake_server_take_packet(s, &msg_type, body, sizeof(body), &body_len);
         if (r <= 0) {
             return r;
         }
@@ -309,7 +309,7 @@ static int __fs_pump(fake_server_t *s)
                 s->failed = 1;
                 return -1;
             }
-            if (__fs_do_kexinit(s, body, body_len) < 0) {
+            if (fake_server_do_kexinit(s, body, body_len) < 0) {
                 return -1;
             }
             s->state = 2;
@@ -318,7 +318,7 @@ static int __fs_pump(fake_server_t *s)
                 s->failed = 1;
                 return -1;
             }
-            if (__fs_do_ecdh(s, body, body_len) < 0) {
+            if (fake_server_do_ecdh(s, body, body_len) < 0) {
                 return -1;
             }
             s->state = 3;
@@ -335,7 +335,7 @@ static int __fs_pump(fake_server_t *s)
     }
 }
 
-static int __cli_write(void *ctx, const uint8_t *buf, int len)
+static int test_client_write(void *ctx, const uint8_t *buf, int len)
 {
     fake_server_t *s = (fake_server_t *)ctx;
 
@@ -345,14 +345,14 @@ static int __cli_write(void *ctx, const uint8_t *buf, int len)
     memcpy(s->in + s->in_len, buf, (size_t)len);
     s->in_len += len;
 
-    if (__fs_pump(s) < 0) {
+    if (fake_server_pump(s) < 0) {
         return -1;
     }
 
     return len;
 }
 
-static int __cli_read(void *ctx, uint8_t *buf, int len)
+static int test_client_read(void *ctx, uint8_t *buf, int len)
 {
     fake_server_t *s = (fake_server_t *)ctx;
 
@@ -365,7 +365,7 @@ static int __cli_read(void *ctx, uint8_t *buf, int len)
     return len;
 }
 
-static int __fs_init(fake_server_t *s, int tamper_sig)
+static int fake_server_init(fake_server_t *s, int tamper_sig)
 {
     char line[SSH_TRANSPORT_VERSION_MAX];
     int n;
@@ -388,16 +388,16 @@ static int __fs_init(fake_server_t *s, int tamper_sig)
         s->v_s[n - 2] = '\0';
 
         /* 故意加一行注释，验证客户端会跳过 */
-        EXEC(__fs_out_add(s, (const uint8_t *)"welcome to test\r\n",
+        EXEC(fake_server_out_add(s, (const uint8_t *)"welcome to test\r\n",
                           (int)strlen("welcome to test\r\n")));
-        EXEC(__fs_out_add(s, (const uint8_t *)line, n));
+        EXEC(fake_server_out_add(s, (const uint8_t *)line, n));
     } CATCH (ret) {
     }
 
     return ret;
 }
 
-static int __check_same(const char *what, const uint8_t *a, int a_len,
+static int expect_same(const char *what, const uint8_t *a, int a_len,
                         const uint8_t *b, int b_len)
 {
     if (a_len != b_len || memcmp(a, b, (size_t)a_len) != 0) {
@@ -408,30 +408,30 @@ static int __check_same(const char *what, const uint8_t *a, int a_len,
     return 1;
 }
 
-static int __check_derived_keys(ssh_transport_t *t, fake_server_t *s)
+static int expect_derived_keys(ssh_transport_t *t, fake_server_t *s)
 {
     uint8_t out[32];
     int ret = 0;
 
     TRY {
-        EXEC(ssh_kex_derive_sha256(s->k_mpint, s->k_mpint_len, s->h, 32, s->h,
+        EXEC(ssh_kex_crypto_derive_sha256(s->k_mpint, s->k_mpint_len, s->h, 32, s->h,
                                    'A', out, t->iv_c2s_len));
-        EXEC(__check_same("IV c2s", t->iv_c2s, t->iv_c2s_len, out, t->iv_c2s_len));
-        EXEC(ssh_kex_derive_sha256(s->k_mpint, s->k_mpint_len, s->h, 32, s->h,
+        EXEC(expect_same("IV c2s", t->iv_c2s, t->iv_c2s_len, out, t->iv_c2s_len));
+        EXEC(ssh_kex_crypto_derive_sha256(s->k_mpint, s->k_mpint_len, s->h, 32, s->h,
                                    'B', out, t->iv_s2c_len));
-        EXEC(__check_same("IV s2c", t->iv_s2c, t->iv_s2c_len, out, t->iv_s2c_len));
-        EXEC(ssh_kex_derive_sha256(s->k_mpint, s->k_mpint_len, s->h, 32, s->h,
+        EXEC(expect_same("IV s2c", t->iv_s2c, t->iv_s2c_len, out, t->iv_s2c_len));
+        EXEC(ssh_kex_crypto_derive_sha256(s->k_mpint, s->k_mpint_len, s->h, 32, s->h,
                                    'C', out, t->key_c2s_len));
-        EXEC(__check_same("key c2s", t->key_c2s, t->key_c2s_len, out, t->key_c2s_len));
-        EXEC(ssh_kex_derive_sha256(s->k_mpint, s->k_mpint_len, s->h, 32, s->h,
+        EXEC(expect_same("key c2s", t->key_c2s, t->key_c2s_len, out, t->key_c2s_len));
+        EXEC(ssh_kex_crypto_derive_sha256(s->k_mpint, s->k_mpint_len, s->h, 32, s->h,
                                    'D', out, t->key_s2c_len));
-        EXEC(__check_same("key s2c", t->key_s2c, t->key_s2c_len, out, t->key_s2c_len));
-        EXEC(ssh_kex_derive_sha256(s->k_mpint, s->k_mpint_len, s->h, 32, s->h,
+        EXEC(expect_same("key s2c", t->key_s2c, t->key_s2c_len, out, t->key_s2c_len));
+        EXEC(ssh_kex_crypto_derive_sha256(s->k_mpint, s->k_mpint_len, s->h, 32, s->h,
                                    'E', out, t->mac_c2s_len));
-        EXEC(__check_same("mac c2s", t->mac_c2s, t->mac_c2s_len, out, t->mac_c2s_len));
-        EXEC(ssh_kex_derive_sha256(s->k_mpint, s->k_mpint_len, s->h, 32, s->h,
+        EXEC(expect_same("mac c2s", t->mac_c2s, t->mac_c2s_len, out, t->mac_c2s_len));
+        EXEC(ssh_kex_crypto_derive_sha256(s->k_mpint, s->k_mpint_len, s->h, 32, s->h,
                                    'F', out, t->mac_s2c_len));
-        EXEC(__check_same("mac s2c", t->mac_s2c, t->mac_s2c_len, out, t->mac_s2c_len));
+        EXEC(expect_same("mac s2c", t->mac_s2c, t->mac_s2c_len, out, t->mac_s2c_len));
     } CATCH (ret) {
     }
 
@@ -448,8 +448,8 @@ static int test_ssh_transport_handshake(TEST_ENTRY *entry, void *argc, void *arg
         s = calloc(1, sizeof(*s));
         THROW_IF(s == NULL, -1);
 
-        EXEC(__fs_init(s, 0));
-        EXEC(ssh_transport_init(&t, __cli_write, __cli_read, s,
+        EXEC(fake_server_init(s, 0));
+        EXEC(ssh_transport_init(&t, test_client_write, test_client_read, s,
                                 "libobject", NULL));
 
         EXEC(ssh_transport_exchange_banner(&t));
@@ -474,7 +474,7 @@ static int test_ssh_transport_handshake(TEST_ENTRY *entry, void *argc, void *arg
         THROW_IF(memcmp(t.h, s->h, sizeof(s->h)) != 0, -1);
         THROW_IF(memcmp(t.session_id, s->h, sizeof(s->h)) != 0, -1);
 
-        EXEC(__check_derived_keys(&t, s));
+        EXEC(expect_derived_keys(&t, s));
 
         ssh_transport_deinit(&t);
     } CATCH (ret) {
@@ -487,7 +487,7 @@ static int test_ssh_transport_handshake(TEST_ENTRY *entry, void *argc, void *arg
 }
 REGISTER_TEST_FUNC(test_ssh_transport_handshake);
 
-static int __reject_hostkey(void *ctx, const char *alg,
+static int expect_hostkey_reject(void *ctx, const char *alg,
                             const uint8_t *blob, int blob_len,
                             const uint8_t *h, int h_len)
 {
@@ -511,8 +511,8 @@ static int test_ssh_transport_negative(TEST_ENTRY *entry, void *argc, void *argv
         /* 1. 签名被篡改：协议验签必须失败 */
         s = calloc(1, sizeof(*s));
         THROW_IF(s == NULL, -1);
-        EXEC(__fs_init(s, 1));
-        EXEC(ssh_transport_init(&t, __cli_write, __cli_read, s,
+        EXEC(fake_server_init(s, 1));
+        EXEC(ssh_transport_init(&t, test_client_write, test_client_read, s,
                                 "libobject", NULL));
         EXEC(ssh_transport_exchange_banner(&t));
         THROW_IF(ssh_kex_session_run(&t) > 0, -1);
@@ -522,9 +522,9 @@ static int test_ssh_transport_negative(TEST_ENTRY *entry, void *argc, void *argv
         /* 2. 信任回调拒绝主机密钥 */
         s = calloc(1, sizeof(*s));
         THROW_IF(s == NULL, -1);
-        EXEC(__fs_init(s, 0));
-        EXEC(ssh_transport_init(&t, __cli_write, __cli_read, s,
-                                "libobject", __reject_hostkey));
+        EXEC(fake_server_init(s, 0));
+        EXEC(ssh_transport_init(&t, test_client_write, test_client_read, s,
+                                "libobject", expect_hostkey_reject));
         EXEC(ssh_transport_exchange_banner(&t));
         THROW_IF(ssh_kex_session_run(&t) > 0, -1);
     } CATCH (ret) {
@@ -551,7 +551,7 @@ typedef struct endpoint_s {
     byte_buf_t *rx;
 } endpoint_t;
 
-static int __bb_put(byte_buf_t *b, const uint8_t *p, int len)
+static int bytebuf_put(byte_buf_t *b, const uint8_t *p, int len)
 {
     if (b->len + len > (int)sizeof(b->data)) {
         return -1;
@@ -562,7 +562,7 @@ static int __bb_put(byte_buf_t *b, const uint8_t *p, int len)
     return len;
 }
 
-static int __bb_get(byte_buf_t *b, uint8_t *p, int len)
+static int bytebuf_get(byte_buf_t *b, uint8_t *p, int len)
 {
     if (b->len - b->pos < len) {
         return -1;
@@ -573,18 +573,18 @@ static int __bb_get(byte_buf_t *b, uint8_t *p, int len)
     return len;
 }
 
-static int __ep_write(void *ctx, const uint8_t *buf, int len)
+static int endpoint_write(void *ctx, const uint8_t *buf, int len)
 {
     endpoint_t *ep = (endpoint_t *)ctx;
 
-    return __bb_put(ep->tx, buf, len);
+    return bytebuf_put(ep->tx, buf, len);
 }
 
-static int __ep_read(void *ctx, uint8_t *buf, int len)
+static int endpoint_read(void *ctx, uint8_t *buf, int len)
 {
     endpoint_t *ep = (endpoint_t *)ctx;
 
-    return __bb_get(ep->rx, buf, len);
+    return bytebuf_get(ep->rx, buf, len);
 }
 
 static int test_ssh_transport_encrypted(TEST_ENTRY *entry, void *argc, void *argv)
@@ -601,8 +601,8 @@ static int test_ssh_transport_encrypted(TEST_ENTRY *entry, void *argc, void *arg
     TRY {
         s = calloc(1, sizeof(*s));
         THROW_IF(s == NULL, -1);
-        EXEC(__fs_init(s, 0));
-        EXEC(ssh_transport_init(&client, __cli_write, __cli_read, s,
+        EXEC(fake_server_init(s, 0));
+        EXEC(ssh_transport_init(&client, test_client_write, test_client_read, s,
                                 "libobject", NULL));
         EXEC(ssh_transport_exchange_banner(&client));
         EXEC(ssh_kex_session_run(&client));
@@ -623,11 +623,11 @@ static int test_ssh_transport_encrypted(TEST_ENTRY *entry, void *argc, void *arg
         peer_ep.tx = &s2c;
         peer_ep.rx = &c2s;
 
-        client.write = __ep_write;
-        client.read = __ep_read;
+        client.write = endpoint_write;
+        client.read = endpoint_read;
         client.io_ctx = &client_ep;
-        peer.write = __ep_write;
-        peer.read = __ep_read;
+        peer.write = endpoint_write;
+        peer.read = endpoint_read;
         peer.io_ctx = &peer_ep;
 
         /* 客户端 -> 服务端（小包） */

@@ -28,7 +28,7 @@
     "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
 
 /* 构造 host key blob / signature blob 的公共步骤 */
-static int __build_ed25519_hostkey(uint8_t *out, int cap, int *out_len,
+static int hostkey_build_ed25519(uint8_t *out, int cap, int *out_len,
                                    const uint8_t pub[32])
 {
     int off = 0;
@@ -44,7 +44,7 @@ static int __build_ed25519_hostkey(uint8_t *out, int cap, int *out_len,
     return ret;
 }
 
-static int __build_rsa_hostkey(uint8_t *out, int cap, int *out_len,
+static int hostkey_build_rsa(uint8_t *out, int cap, int *out_len,
                                const uint8_t *n, int n_len,
                                const uint8_t *e, int e_len)
 {
@@ -62,7 +62,7 @@ static int __build_rsa_hostkey(uint8_t *out, int cap, int *out_len,
     return ret;
 }
 
-static int __build_sig_blob(uint8_t *out, int cap, int *out_len,
+static int hostkey_build_sig_blob(uint8_t *out, int cap, int *out_len,
                             const char *alg, const uint8_t *sig, int sig_len)
 {
     int off = 0;
@@ -112,8 +112,8 @@ static int test_ssh_hostkey_ed25519(TEST_ENTRY *entry, void *argc, void *argv)
         EXEC(sign->sign(sign, &priv_key, h, sizeof(h), raw_sig, &sig_len));
         THROW_IF(sig_len != 64, -1);
 
-        EXEC(__build_ed25519_hostkey(k_s, sizeof(k_s), &k_s_len, pub));
-        EXEC(__build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
+        EXEC(hostkey_build_ed25519(k_s, sizeof(k_s), &k_s_len, pub));
+        EXEC(hostkey_build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
                               "ssh-ed25519", raw_sig, 64));
 
         /* 主机密钥解析 */
@@ -137,7 +137,7 @@ static int test_ssh_hostkey_ed25519(TEST_ENTRY *entry, void *argc, void *argv)
         /* 篡改签名必须失败 */
         memcpy(bad_sig, raw_sig, sizeof(raw_sig));
         bad_sig[10] ^= 0x01;
-        EXEC(__build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
+        EXEC(hostkey_build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
                               "ssh-ed25519", bad_sig, 64));
         THROW_IF(ssh_hostkey_verify(k_s, k_s_len, sig_blob, sig_blob_len,
                                     h, sizeof(h)) > 0, -1);
@@ -151,7 +151,7 @@ static int test_ssh_hostkey_ed25519(TEST_ENTRY *entry, void *argc, void *argv)
 }
 REGISTER_TEST_FUNC(test_ssh_hostkey_ed25519);
 
-static int __rsa_sign_and_verify(const char *sign_alg, const char *sig_name)
+static int hostkey_rsa_sign_and_verify(const char *sign_alg, const char *sig_name)
 {
     allocator_t *allocator = allocator_get_default_instance();
     uint8_t n[128], d[128], h[32];
@@ -184,9 +184,9 @@ static int __rsa_sign_and_verify(const char *sign_alg, const char *sig_name)
         EXEC(sign->sign(sign, &priv_key, h, sizeof(h), raw_sig, &sig_len));
         THROW_IF(sig_len != 128, -1);
 
-        EXEC(__build_rsa_hostkey(k_s, sizeof(k_s), &k_s_len,
+        EXEC(hostkey_build_rsa(k_s, sizeof(k_s), &k_s_len,
                                  n, sizeof(n), e, sizeof(e)));
-        EXEC(__build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
+        EXEC(hostkey_build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
                               sig_name, raw_sig, sig_len));
 
         /* 主机密钥解析 */
@@ -206,7 +206,7 @@ static int __rsa_sign_and_verify(const char *sign_alg, const char *sig_name)
         /* 篡改签名必须失败 */
         memcpy(bad_sig, raw_sig, sizeof(raw_sig));
         bad_sig[64] ^= 0x01;
-        EXEC(__build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
+        EXEC(hostkey_build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
                               sig_name, bad_sig, sig_len));
         THROW_IF(ssh_hostkey_verify(k_s, k_s_len, sig_blob, sig_blob_len,
                                     h, sizeof(h)) > 0, -1);
@@ -225,8 +225,8 @@ static int test_ssh_hostkey_rsa(TEST_ENTRY *entry, void *argc, void *argv)
     int ret = 0;
 
     TRY {
-        EXEC(__rsa_sign_and_verify("rsa-sha256", "rsa-sha2-256"));
-        EXEC(__rsa_sign_and_verify("rsa-sha512", "rsa-sha2-512"));
+        EXEC(hostkey_rsa_sign_and_verify("rsa-sha256", "rsa-sha2-256"));
+        EXEC(hostkey_rsa_sign_and_verify("rsa-sha512", "rsa-sha2-512"));
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh hostkey rsa failed");
     }
@@ -249,24 +249,24 @@ static int test_ssh_hostkey_negative(TEST_ENTRY *entry, void *argc, void *argv)
         }
         memset(raw_sig, 0xa5, sizeof(raw_sig));
 
-        EXEC(__build_ed25519_hostkey(k_s, sizeof(k_s), &k_s_len, pub));
-        EXEC(__build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
+        EXEC(hostkey_build_ed25519(k_s, sizeof(k_s), &k_s_len, pub));
+        EXEC(hostkey_build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
                               "ssh-ed25519", raw_sig, sizeof(raw_sig)));
 
         /* ssh-rsa（SHA-1）签名算法必须被拒绝 */
-        EXEC(__build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
+        EXEC(hostkey_build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
                               "ssh-rsa", raw_sig, sizeof(raw_sig)));
         THROW_IF(ssh_hostkey_verify(k_s, k_s_len, sig_blob, sig_blob_len,
                                     h, sizeof(h)) > 0, -1);
 
         /* 未知签名算法 */
-        EXEC(__build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
+        EXEC(hostkey_build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
                               "ecdsa-sha2-nistp256", raw_sig, sizeof(raw_sig)));
         THROW_IF(ssh_hostkey_verify(k_s, k_s_len, sig_blob, sig_blob_len,
                                     h, sizeof(h)) > 0, -1);
 
         /* 主机密钥 blob 截断（少一个字节） */
-        EXEC(__build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
+        EXEC(hostkey_build_sig_blob(sig_blob, sizeof(sig_blob), &sig_blob_len,
                               "ssh-ed25519", raw_sig, sizeof(raw_sig)));
         THROW_IF(ssh_hostkey_verify(k_s, k_s_len - 1, sig_blob, sig_blob_len,
                                     h, sizeof(h)) > 0, -1);

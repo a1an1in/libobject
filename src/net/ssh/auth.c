@@ -10,14 +10,8 @@
 
 #define SSH_MSG_EXT_INFO 7
 
-static uint32_t __get_u32(const uint8_t *p)
-{
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-           ((uint32_t)p[2] << 8) | (uint32_t)p[3];
-}
-
 /* 等待认证结果；成功返回 1，*success 表示是否 SUCCESS，方法列表写入 methods */
-static int __wait_auth_reply(ssh_transport_t *t,
+static int ssh_auth_wait_reply(ssh_transport_t *t,
                              char *methods, int methods_cap,
                              int *success)
 {
@@ -40,14 +34,15 @@ static int __wait_auth_reply(ssh_transport_t *t,
 
             if (msg_type == SSH_MSG_USERAUTH_FAILURE) {
                 uint32_t list_len;
+                int list_off = 0;
 
                 THROW_IF(body_len < 5, -1);
-                list_len = __get_u32(body);
+                EXEC(ssh_wire_get_u32(body, body_len, &list_off, &list_len));
                 THROW_IF((uint32_t)(body_len - 5) < list_len, -1);
                 THROW_IF((int)list_len + 1 > methods_cap, -1);
 
                 if (methods != NULL) {
-                    memcpy(methods, body + 4, list_len);
+                    memcpy(methods, body + list_off, list_len);
                     methods[list_len] = '\0';
                 }
                 *success = 0;
@@ -103,10 +98,14 @@ int ssh_auth_request_service(ssh_transport_t *t)
 
         THROW_IF(msg_type != SSH_MSG_SERVICE_ACCEPT, -1);
         THROW_IF(reply_len < 4, -1);
-        list_len = __get_u32(reply);
-        THROW_IF((int)list_len != reply_len - 4, -1);
-        THROW_IF(list_len != strlen("ssh-userauth"), -1);
-        THROW_IF(memcmp(reply + 4, "ssh-userauth", list_len) != 0, -1);
+        {
+            int list_off = 0;
+
+            EXEC(ssh_wire_get_u32(reply, reply_len, &list_off, &list_len));
+            THROW_IF((int)list_len != reply_len - list_off, -1);
+            THROW_IF(list_len != strlen("ssh-userauth"), -1);
+            THROW_IF(memcmp(reply + list_off, "ssh-userauth", list_len) != 0, -1);
+        }
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh auth: service request failed");
     }
@@ -114,7 +113,7 @@ int ssh_auth_request_service(ssh_transport_t *t)
     return ret;
 }
 
-static int __send_userauth(ssh_transport_t *t, const char *user,
+static int ssh_auth_send_userauth(ssh_transport_t *t, const char *user,
                            const char *method,
                            const char *password /* NULL for none */)
 {
@@ -155,8 +154,8 @@ int ssh_auth_none(ssh_transport_t *t, const char *user,
     TRY {
         THROW_IF(methods == NULL || methods_cap <= 0, -1);
 
-        EXEC(__send_userauth(t, user, "none", NULL));
-        EXEC(__wait_auth_reply(t, methods, methods_cap, &success));
+        EXEC(ssh_auth_send_userauth(t, user, "none", NULL));
+        EXEC(ssh_auth_wait_reply(t, methods, methods_cap, &success));
 
         dbg_str(DBG_DETAIL, "ssh auth none: success=%d, methods='%s'",
                 success, methods);
@@ -175,8 +174,8 @@ int ssh_auth_password(ssh_transport_t *t, const char *user,
     int ret = 0;
 
     TRY {
-        EXEC(__send_userauth(t, user, "password", password));
-        EXEC(__wait_auth_reply(t, methods, sizeof(methods), &success));
+        EXEC(ssh_auth_send_userauth(t, user, "password", password));
+        EXEC(ssh_auth_wait_reply(t, methods, sizeof(methods), &success));
 
         if (!success) {
             dbg_str(DBG_ERROR, "ssh auth: password rejected, methods='%s'",
@@ -270,7 +269,7 @@ int ssh_auth_publickey(ssh_transport_t *t, const char *user,
 
         EXEC(ssh_transport_send_packet(t, SSH_MSG_USERAUTH_REQUEST,
                                        body, body_len));
-        EXEC(__wait_auth_reply(t, methods, sizeof(methods), &success));
+        EXEC(ssh_auth_wait_reply(t, methods, sizeof(methods), &success));
 
         if (!success) {
             dbg_str(DBG_ERROR, "ssh auth: publickey rejected, methods='%s'",

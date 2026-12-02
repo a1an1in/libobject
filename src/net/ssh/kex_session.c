@@ -6,11 +6,11 @@
 #include <libobject/core/try.h>
 #include <libobject/net/ssh/ssh_kex_session.h>
 #include <libobject/net/ssh/ssh_kex_crypto.h>
-#include <libobject/net/ssh/ssh_kex_ecdh.h>
+#include <libobject/net/ssh/ssh_kex.h>
 #include <libobject/net/ssh/ssh_hostkey.h>
 #include <libobject/core/utils/random/rng.h>
 
-static void __fill_client_kexinit(ssh_transport_t *t)
+static void ssh_kex_session_fill_client_kexinit(ssh_transport_t *t)
 {
     ssh_kexinit_t *k = &t->client_kexinit;
 
@@ -30,7 +30,7 @@ static void __fill_client_kexinit(ssh_transport_t *t)
     k->first_kex_packet_follows = 0;
 }
 
-static int __enc_params(const char *name, int *key_len, int *block_size)
+static int ssh_kex_session_enc_params(const char *name, int *key_len, int *block_size)
 {
     if (!strcmp(name, "aes128-ctr")) {
         *key_len = 16;
@@ -46,7 +46,7 @@ static int __enc_params(const char *name, int *key_len, int *block_size)
     return -1;
 }
 
-static int __mac_params(const char *name, int *mac_len)
+static int ssh_kex_session_mac_params(const char *name, int *mac_len)
 {
     if (!strcmp(name, "hmac-sha2-256")) {
         *mac_len = 32;
@@ -56,7 +56,7 @@ static int __mac_params(const char *name, int *mac_len)
     return -1;
 }
 
-static int __check_negotiated(ssh_transport_t *t)
+static int ssh_kex_session_check_negotiated(ssh_transport_t *t)
 {
     int ret = 0;
 
@@ -65,12 +65,12 @@ static int __check_negotiated(ssh_transport_t *t)
         THROW_IF(strcmp(t->negotiated.comp_c2s, "none") != 0, -1);
         THROW_IF(strcmp(t->negotiated.comp_s2c, "none") != 0, -1);
 
-        EXEC(__enc_params(t->negotiated.enc_c2s,
+        EXEC(ssh_kex_session_enc_params(t->negotiated.enc_c2s,
                           &t->key_len_c2s, &t->block_size_c2s));
-        EXEC(__enc_params(t->negotiated.enc_s2c,
+        EXEC(ssh_kex_session_enc_params(t->negotiated.enc_s2c,
                           &t->key_len_s2c, &t->block_size_s2c));
-        EXEC(__mac_params(t->negotiated.mac_c2s, &t->mac_len_c2s));
-        EXEC(__mac_params(t->negotiated.mac_s2c, &t->mac_len_s2c));
+        EXEC(ssh_kex_session_mac_params(t->negotiated.mac_c2s, &t->mac_len_c2s));
+        EXEC(ssh_kex_session_mac_params(t->negotiated.mac_s2c, &t->mac_len_s2c));
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh: unsupported negotiated algorithms");
     }
@@ -78,7 +78,7 @@ static int __check_negotiated(ssh_transport_t *t)
     return ret;
 }
 
-static int __send_kexinit(ssh_transport_t *t)
+static int ssh_kex_session_send_kexinit(ssh_transport_t *t)
 {
     uint8_t body[SSH_TRANSPORT_KEX_BLOB_MAX];
     int body_len = 0;
@@ -101,7 +101,7 @@ static int __send_kexinit(ssh_transport_t *t)
     return ret;
 }
 
-static int __recv_kexinit(ssh_transport_t *t)
+static int ssh_kex_session_recv_kexinit(ssh_transport_t *t)
 {
     uint8_t body[SSH_TRANSPORT_KEX_BLOB_MAX];
     uint8_t msg_type = 0;
@@ -128,7 +128,7 @@ static int __recv_kexinit(ssh_transport_t *t)
     return ret;
 }
 
-static int __kex_ecdh(ssh_transport_t *t,
+static int ssh_kex_session_ecdh(ssh_transport_t *t,
                       uint8_t *k_mpint, int k_cap, int *k_mpint_len)
 {
     uint8_t priv[32], q_c[32], q_s[32];
@@ -144,7 +144,7 @@ static int __kex_ecdh(ssh_transport_t *t,
 
     TRY {
         THROW_IF(k_mpint == NULL || k_mpint_len == NULL, -1);
-        EXEC(ssh_curve25519_keypair(priv, q_c));
+        EXEC(ssh_kex_crypto_curve25519_keypair(priv, q_c));
 
         EXEC(ssh_kex_ecdh_init_encode(init_body, sizeof(init_body),
                                       &init_len, q_c));
@@ -159,10 +159,10 @@ static int __kex_ecdh(ssh_transport_t *t,
                                        t->k_s, sizeof(t->k_s), &t->k_s_len,
                                        q_s, sig, sizeof(sig), &sig_len));
 
-        EXEC(ssh_curve25519_shared_mpint(priv, q_s,
+        EXEC(ssh_kex_crypto_curve25519_shared_mpint(priv, q_s,
                                          k_mpint, k_cap, k_mpint_len));
 
-        EXEC(ssh_kex_hash_sha256(t->v_c, t->v_s,
+        EXEC(ssh_kex_crypto_hash_sha256(t->v_c, t->v_s,
                                  t->i_c, t->i_c_len,
                                  t->i_s, t->i_s_len,
                                  t->k_s, t->k_s_len,
@@ -189,7 +189,7 @@ static int __kex_ecdh(ssh_transport_t *t,
     return ret;
 }
 
-static int __derive_keys(ssh_transport_t *t,
+static int ssh_kex_session_derive_keys(ssh_transport_t *t,
                          const uint8_t *k_mpint, int k_mpint_len)
 {
     int ret = 0;
@@ -200,29 +200,29 @@ static int __derive_keys(ssh_transport_t *t,
         THROW_IF(t->key_len_c2s <= 0 || t->key_len_s2c <= 0, -1);
         THROW_IF(t->mac_len_c2s <= 0 || t->mac_len_s2c <= 0, -1);
 
-        EXEC(ssh_kex_derive_sha256(k_mpint, k_mpint_len,
+        EXEC(ssh_kex_crypto_derive_sha256(k_mpint, k_mpint_len,
                                    t->h, sizeof(t->h), t->session_id, 'A',
                                    t->iv_c2s, t->block_size_c2s));
         t->iv_c2s_len = t->block_size_c2s;
-        EXEC(ssh_kex_derive_sha256(k_mpint, k_mpint_len,
+        EXEC(ssh_kex_crypto_derive_sha256(k_mpint, k_mpint_len,
                                    t->h, sizeof(t->h), t->session_id, 'B',
                                    t->iv_s2c, t->block_size_s2c));
         t->iv_s2c_len = t->block_size_s2c;
 
-        EXEC(ssh_kex_derive_sha256(k_mpint, k_mpint_len,
+        EXEC(ssh_kex_crypto_derive_sha256(k_mpint, k_mpint_len,
                                    t->h, sizeof(t->h), t->session_id, 'C',
                                    t->key_c2s, t->key_len_c2s));
         t->key_c2s_len = t->key_len_c2s;
-        EXEC(ssh_kex_derive_sha256(k_mpint, k_mpint_len,
+        EXEC(ssh_kex_crypto_derive_sha256(k_mpint, k_mpint_len,
                                    t->h, sizeof(t->h), t->session_id, 'D',
                                    t->key_s2c, t->key_len_s2c));
         t->key_s2c_len = t->key_len_s2c;
 
-        EXEC(ssh_kex_derive_sha256(k_mpint, k_mpint_len,
+        EXEC(ssh_kex_crypto_derive_sha256(k_mpint, k_mpint_len,
                                    t->h, sizeof(t->h), t->session_id, 'E',
                                    t->mac_c2s, t->mac_len_c2s));
         t->mac_c2s_len = t->mac_len_c2s;
-        EXEC(ssh_kex_derive_sha256(k_mpint, k_mpint_len,
+        EXEC(ssh_kex_crypto_derive_sha256(k_mpint, k_mpint_len,
                                    t->h, sizeof(t->h), t->session_id, 'F',
                                    t->mac_s2c, t->mac_len_s2c));
         t->mac_s2c_len = t->mac_len_s2c;
@@ -242,16 +242,16 @@ int ssh_kex_session_run(ssh_transport_t *t)
     TRY {
         THROW_IF(t == NULL, -1);
 
-        __fill_client_kexinit(t);
+        ssh_kex_session_fill_client_kexinit(t);
 
-        EXEC(__send_kexinit(t));
-        EXEC(__recv_kexinit(t));
-        EXEC(__check_negotiated(t));
-        EXEC(__kex_ecdh(t, k_mpint, sizeof(k_mpint), &k_mpint_len));
+        EXEC(ssh_kex_session_send_kexinit(t));
+        EXEC(ssh_kex_session_recv_kexinit(t));
+        EXEC(ssh_kex_session_check_negotiated(t));
+        EXEC(ssh_kex_session_ecdh(t, k_mpint, sizeof(k_mpint), &k_mpint_len));
 
         /* 首次 KEX：session_id = H（rekey 时应保留原值） */
         memcpy(t->session_id, t->h, sizeof(t->session_id));
-        EXEC(__derive_keys(t, k_mpint, k_mpint_len));
+        EXEC(ssh_kex_session_derive_keys(t, k_mpint, k_mpint_len));
 
         EXEC(ssh_transport_send_packet(t, SSH_MSG_NEWKEYS, NULL, 0));
         {

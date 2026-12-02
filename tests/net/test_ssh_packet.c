@@ -7,7 +7,7 @@
 #include <libobject/mockery/mockery.h>
 #include <libobject/net/ssh/ssh_packet.h>
 
-static int __roundtrip(int body_len)
+static int packet_roundtrip(int body_len)
 {
     uint8_t body[2048];
     uint8_t out[2100];
@@ -50,7 +50,7 @@ static int test_ssh_packet_roundtrip(TEST_ENTRY *entry, void *argc, void *argv)
 
     TRY {
         for (i = 0; i < sizeof(lens) / sizeof(lens[0]); i++) {
-            EXEC(ret = __roundtrip(lens[i]));
+            EXEC(ret = packet_roundtrip(lens[i]));
         }
     } CATCH (ret) {
     }

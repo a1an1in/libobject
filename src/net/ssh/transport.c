@@ -8,24 +8,11 @@
 #include <libobject/net/ssh/ssh_transport.h>
 #include <libobject/net/ssh/ssh_banner.h>
 #include <libobject/net/ssh/ssh_packet.h>
+#include <libobject/net/ssh/ssh_wire.h>
 #include <libobject/encoding/hmac.h>
 #include <libobject/crypto/Skcipher.h>
 
-static void __put_u32(uint8_t *p, uint32_t v)
-{
-    p[0] = (uint8_t)(v >> 24);
-    p[1] = (uint8_t)(v >> 16);
-    p[2] = (uint8_t)(v >> 8);
-    p[3] = (uint8_t)v;
-}
-
-static uint32_t __get_u32(const uint8_t *p)
-{
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-           ((uint32_t)p[2] << 8) | (uint32_t)p[3];
-}
-
-static int __ct_memcmp(const uint8_t *a, const uint8_t *b, int len)
+static int ssh_transport_ct_memcmp(const uint8_t *a, const uint8_t *b, int len)
 {
     uint8_t diff = 0;
     int i;
@@ -37,7 +24,7 @@ static int __ct_memcmp(const uint8_t *a, const uint8_t *b, int len)
     return diff == 0 ? 0 : -1;
 }
 
-static int __write_all(ssh_transport_t *t, const uint8_t *buf, int len)
+static int ssh_transport_write_all(ssh_transport_t *t, const uint8_t *buf, int len)
 {
     int off = 0;
     int ret = 0;
@@ -58,7 +45,7 @@ static int __write_all(ssh_transport_t *t, const uint8_t *buf, int len)
     return ret;
 }
 
-static int __read_all(ssh_transport_t *t, uint8_t *buf, int len)
+static int ssh_transport_read_all(ssh_transport_t *t, uint8_t *buf, int len)
 {
     int off = 0;
     int ret = 0;
@@ -124,11 +111,11 @@ int ssh_transport_exchange_banner(ssh_transport_t *t)
         memcpy(t->v_c, line, (size_t)(n - 2));
         t->v_c[n - 2] = '\0';
 
-        EXEC(__write_all(t, (const uint8_t *)line, n));
+        EXEC(ssh_transport_write_all(t, (const uint8_t *)line, n));
 
         /* 逐字节读取，直到出现合法版本行（允许服务端前置注释行） */
         while (acc_len < (int)sizeof(acc)) {
-            EXEC(__read_all(t, acc + acc_len, 1));
+            EXEC(ssh_transport_read_all(t, acc + acc_len, 1));
             acc_len++;
 
             n = ssh_banner_parse(acc, acc_len, t->v_s, sizeof(t->v_s),
@@ -149,7 +136,7 @@ int ssh_transport_exchange_banner(ssh_transport_t *t)
     return ret;
 }
 
-static Skcipher *__cipher_new(const uint8_t *key, int key_len,
+static Skcipher *ssh_transport_cipher_new(const uint8_t *key, int key_len,
                               const uint8_t *iv, int iv_len)
 {
     allocator_t *allocator = allocator_get_default_instance();
@@ -203,9 +190,9 @@ int ssh_transport_activate_keys(ssh_transport_t *t)
             recv_iv_len = t->iv_s2c_len;
         }
 
-        out = __cipher_new(send_key, send_key_len, send_iv, send_iv_len);
+        out = ssh_transport_cipher_new(send_key, send_key_len, send_iv, send_iv_len);
         THROW_IF(out == NULL, -1);
-        in = __cipher_new(recv_key, recv_key_len, recv_iv, recv_iv_len);
+        in = ssh_transport_cipher_new(recv_key, recv_key_len, recv_iv, recv_iv_len);
         THROW_IF(in == NULL, -1);
 
         object_destroy(t->cipher_out);
@@ -236,7 +223,7 @@ void ssh_transport_deinit(ssh_transport_t *t)
     t->keys_ready = 0;
 }
 
-static int __send_plain(ssh_transport_t *t, uint8_t msg_type,
+static int ssh_transport_send_plain(ssh_transport_t *t, uint8_t msg_type,
                         const uint8_t *body, int body_len)
 {
     uint8_t *pkt = NULL;
@@ -250,7 +237,7 @@ static int __send_plain(ssh_transport_t *t, uint8_t msg_type,
         THROW_IF(pkt == NULL, -1);
 
         EXEC(ssh_packet_encode(pkt, cap, &pkt_len, msg_type, body, body_len));
-        EXEC(__write_all(t, pkt, pkt_len));
+        EXEC(ssh_transport_write_all(t, pkt, pkt_len));
 
         t->seq_out++;
     } CATCH (ret) {
@@ -263,7 +250,7 @@ static int __send_plain(ssh_transport_t *t, uint8_t msg_type,
     return ret;
 }
 
-static int __send_encrypted(ssh_transport_t *t, uint8_t msg_type,
+static int ssh_transport_send_encrypted(ssh_transport_t *t, uint8_t msg_type,
                             const uint8_t *body, int body_len)
 {
     Skcipher *cipher = (Skcipher *)t->cipher_out;
@@ -298,7 +285,11 @@ static int __send_encrypted(ssh_transport_t *t, uint8_t msg_type,
         /* MAC = HMAC(key, seq || plaintext_packet) */
         mac_in = malloc((size_t)(4 + pkt_len));
         THROW_IF(mac_in == NULL, -1);
-        __put_u32(mac_in, t->seq_out);
+        {
+            int seq_off = 0;
+
+            EXEC(ssh_wire_put_u32(mac_in, 4, &seq_off, t->seq_out));
+        }
         memcpy(mac_in + 4, pkt, (size_t)pkt_len);
         EXEC(hmac_sha256(mac_key, mac_key_len, mac_in, 4 + pkt_len, mac));
 
@@ -309,7 +300,7 @@ static int __send_encrypted(ssh_transport_t *t, uint8_t msg_type,
         THROW_IF((int)enc_len != pkt_len, -1);
         memcpy(wire + pkt_len, mac, (size_t)mac_key_len);
 
-        EXEC(__write_all(t, wire, pkt_len + mac_key_len));
+        EXEC(ssh_transport_write_all(t, wire, pkt_len + mac_key_len));
         t->seq_out++;
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh_transport_send_encrypted failed, type:%d",
@@ -334,9 +325,9 @@ int ssh_transport_send_packet(ssh_transport_t *t, uint8_t msg_type,
 
         if (t->keys_ready) {
             THROW_IF(t->cipher_out == NULL, -1);
-            EXEC(__send_encrypted(t, msg_type, body, body_len));
+            EXEC(ssh_transport_send_encrypted(t, msg_type, body, body_len));
         } else {
-            EXEC(__send_plain(t, msg_type, body, body_len));
+            EXEC(ssh_transport_send_plain(t, msg_type, body, body_len));
         }
     } CATCH (ret) {
     }
@@ -344,18 +335,19 @@ int ssh_transport_send_packet(ssh_transport_t *t, uint8_t msg_type,
     return ret;
 }
 
-static int __recv_plain(ssh_transport_t *t, uint8_t *msg_type,
+static int ssh_transport_recv_plain(ssh_transport_t *t, uint8_t *msg_type,
                         uint8_t *body, int body_cap, int *body_len)
 {
     uint8_t hdr[4];
     uint8_t *pkt = NULL;
     uint32_t packet_len;
     int total, consumed = 0;
+    int hdr_off = 0;
     int ret = 0;
 
     TRY {
-        EXEC(__read_all(t, hdr, 4));
-        packet_len = __get_u32(hdr);
+        EXEC(ssh_transport_read_all(t, hdr, 4));
+        EXEC(ssh_wire_get_u32(hdr, 4, &hdr_off, &packet_len));
         THROW_IF(packet_len < 6 || packet_len > SSH_PACKET_MAX - 4, -1);
 
         total = 4 + (int)packet_len;
@@ -363,7 +355,7 @@ static int __recv_plain(ssh_transport_t *t, uint8_t *msg_type,
         THROW_IF(pkt == NULL, -1);
         memcpy(pkt, hdr, 4);
 
-        EXEC(__read_all(t, pkt + 4, total - 4));
+        EXEC(ssh_transport_read_all(t, pkt + 4, total - 4));
         EXEC(ssh_packet_decode(pkt, total, &consumed, msg_type,
                                body, body_cap, body_len));
         THROW_IF(consumed != total, -1);
@@ -378,7 +370,7 @@ static int __recv_plain(ssh_transport_t *t, uint8_t *msg_type,
     return ret;
 }
 
-static int __recv_encrypted(ssh_transport_t *t, uint8_t *msg_type,
+static int ssh_transport_recv_encrypted(ssh_transport_t *t, uint8_t *msg_type,
                             uint8_t *body, int body_cap, int *body_len)
 {
     Skcipher *cipher = (Skcipher *)t->cipher_in;
@@ -388,6 +380,7 @@ static int __recv_encrypted(ssh_transport_t *t, uint8_t *msg_type,
     uint8_t expect[SSH_TRANSPORT_MAC_MAX];
     uint32_t packet_len;
     int total, remain, consumed = 0;
+    int hdr_off = 0;
     u32 n;
     int ret = 0;
 
@@ -409,12 +402,12 @@ static int __recv_encrypted(ssh_transport_t *t, uint8_t *msg_type,
         THROW_IF(pkt == NULL, -1);
 
         /* 先解密第一个块，取出 packet_length，再解密剩余部分 */
-        EXEC(__read_all(t, pkt, block_size));
+        EXEC(ssh_transport_read_all(t, pkt, block_size));
         n = (u32)block_size;
         EXEC(cipher->decrypt(cipher, pkt, (u32)block_size, pkt, &n));
         THROW_IF((int)n != block_size, -1);
 
-        packet_len = __get_u32(pkt);
+        EXEC(ssh_wire_get_u32(pkt, block_size, &hdr_off, &packet_len));
         THROW_IF(packet_len < 6 || packet_len > SSH_PACKET_MAX - 4, -1);
 
         total = 4 + (int)packet_len;
@@ -422,7 +415,7 @@ static int __recv_encrypted(ssh_transport_t *t, uint8_t *msg_type,
 
         remain = total - block_size;
         if (remain > 0) {
-            EXEC(__read_all(t, pkt + block_size, remain));
+            EXEC(ssh_transport_read_all(t, pkt + block_size, remain));
             n = (u32)remain;
             EXEC(cipher->decrypt(cipher, pkt + block_size, (u32)remain,
                                  pkt + block_size, &n));
@@ -431,14 +424,18 @@ static int __recv_encrypted(ssh_transport_t *t, uint8_t *msg_type,
 
         mac = malloc((size_t)mac_key_len);
         THROW_IF(mac == NULL, -1);
-        EXEC(__read_all(t, mac, mac_key_len));
+        EXEC(ssh_transport_read_all(t, mac, mac_key_len));
 
         mac_in = malloc((size_t)(4 + total));
         THROW_IF(mac_in == NULL, -1);
-        __put_u32(mac_in, t->seq_in);
+        {
+            int seq_off = 0;
+
+            EXEC(ssh_wire_put_u32(mac_in, 4, &seq_off, t->seq_in));
+        }
         memcpy(mac_in + 4, pkt, (size_t)total);
         EXEC(hmac_sha256(mac_key, mac_key_len, mac_in, 4 + total, expect));
-        THROW_IF(__ct_memcmp(expect, mac, mac_key_len) != 0, -1);
+        THROW_IF(ssh_transport_ct_memcmp(expect, mac, mac_key_len) != 0, -1);
 
         EXEC(ssh_packet_decode(pkt, total, &consumed, msg_type,
                                body, body_cap, body_len));
@@ -467,9 +464,9 @@ int ssh_transport_recv_packet(ssh_transport_t *t, uint8_t *msg_type,
 
         if (t->keys_ready) {
             THROW_IF(t->cipher_in == NULL, -1);
-            EXEC(__recv_encrypted(t, msg_type, body, body_cap, body_len));
+            EXEC(ssh_transport_recv_encrypted(t, msg_type, body, body_cap, body_len));
         } else {
-            EXEC(__recv_plain(t, msg_type, body, body_cap, body_len));
+            EXEC(ssh_transport_recv_plain(t, msg_type, body, body_cap, body_len));
         }
     } CATCH (ret) {
     }

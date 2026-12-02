@@ -4,10 +4,13 @@
 #include <libobject/basic_types.h>
 
 /*
- * SSH KEXINIT（RFC 4253 §7.1）编解码。
+ * SSH KEX 报文层（RFC 4253 §7.1、RFC 8731）：
+ *   - KEXINIT payload 编解码
+ *   - KEXINIT 算法协商
+ *   - curve25519-sha256 的 KEX_ECDH_INIT/REPLY payload 编解码
  *
  * 每个 name-list 上限 SSH_KEXINIT_NAME_MAX 字节（含结尾 0）。
- * 编解码只处理 payload 本体（不含 SSH_MSG_KEXINIT 消息类型字节），
+ * 编解码只处理 payload 本体（不含消息类型字节），
  * 调用方用 packet 层封装。
  */
 
@@ -54,5 +57,25 @@ typedef struct ssh_kex_negotiated_s {
 /* 按客户端列表顺序协商；成功返回 1，无交集返回负值 */
 int ssh_kex_negotiate(const ssh_kexinit_t *client, const ssh_kexinit_t *server,
                       ssh_kex_negotiated_t *out);
+
+/*
+ * curve25519-sha256 的 KEX 报文 payload（RFC 8731 + RFC 4253 §8）：
+ *   SSH_MSG_KEX_ECDH_INIT : string Q_C
+ *   SSH_MSG_KEX_ECDH_REPLY: string K_S, string Q_S, string Signature
+ * 这里只处理 payload 本体（不含消息类型字节）。
+ */
+int ssh_kex_ecdh_init_encode(uint8_t *out, int cap, int *out_len,
+                             const uint8_t q_c[32]);
+int ssh_kex_ecdh_init_decode(const uint8_t *in, int in_len, uint8_t q_c[32]);
+
+int ssh_kex_ecdh_reply_encode(uint8_t *out, int cap, int *out_len,
+                              const uint8_t *k_s, int k_s_len,
+                              const uint8_t q_s[32],
+                              const uint8_t *sig, int sig_len);
+
+int ssh_kex_ecdh_reply_decode(const uint8_t *in, int in_len,
+                              uint8_t *k_s, int k_s_cap, int *k_s_len,
+                              uint8_t q_s[32],
+                              uint8_t *sig, int sig_cap, int *sig_len);
 
 #endif

@@ -7,7 +7,7 @@
 #include <libobject/mockery/mockery.h>
 #include <libobject/net/ssh/ssh_kex.h>
 
-static int __fill(ssh_kexinit_t *k)
+static int kexinit_fill(ssh_kexinit_t *k)
 {
     int i;
 
@@ -39,7 +39,7 @@ static int test_ssh_kexinit_roundtrip(TEST_ENTRY *entry, void *argc, void *argv)
     int ret = 0;
 
     TRY {
-        __fill(&in);
+        kexinit_fill(&in);
 
         EXEC(ssh_kexinit_encode(buf, sizeof(buf), &buf_len, &in));
         THROW_IF(buf_len <= 0 || buf_len > (int)sizeof(buf), -1);
@@ -75,7 +75,7 @@ static int test_ssh_kexinit_negative(TEST_ENTRY *entry, void *argc, void *argv)
     int ret;
 
     TRY {
-        __fill(&in);
+        kexinit_fill(&in);
 
         /* 编码缓冲不足 */
         THROW_IF(ssh_kexinit_encode(buf, 8, &buf_len, &in) > 0, -1);

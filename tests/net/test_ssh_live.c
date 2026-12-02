@@ -29,7 +29,7 @@ typedef struct live_out_s {
     int err_len;
 } live_out_t;
 
-static int __on_stdout(void *ctx, const uint8_t *data, int len)
+static int live_on_stdout(void *ctx, const uint8_t *data, int len)
 {
     live_out_t *o = (live_out_t *)ctx;
 
@@ -43,7 +43,7 @@ static int __on_stdout(void *ctx, const uint8_t *data, int len)
     return 1;
 }
 
-static int __on_stderr(void *ctx, const uint8_t *data, int len)
+static int live_on_stderr(void *ctx, const uint8_t *data, int len)
 {
     live_out_t *o = (live_out_t *)ctx;
 
@@ -57,7 +57,7 @@ static int __on_stderr(void *ctx, const uint8_t *data, int len)
     return 1;
 }
 
-static int __sock_write(void *ctx, const uint8_t *buf, int len)
+static int live_sock_write(void *ctx, const uint8_t *buf, int len)
 {
     Client *client = (Client *)ctx;
     ssize_t n = client->send(client, buf, (size_t)len, 0);
@@ -65,7 +65,7 @@ static int __sock_write(void *ctx, const uint8_t *buf, int len)
     return n <= 0 ? -1 : (int)n;
 }
 
-static int __sock_read(void *ctx, uint8_t *buf, int len)
+static int live_sock_read(void *ctx, uint8_t *buf, int len)
 {
     Client *client = (Client *)ctx;
     ssize_t n = client->recv(client, buf, (size_t)len, 0);
@@ -104,7 +104,7 @@ static int test_ssh_live(TEST_ENTRY *entry, void *argc, void *argv)
         THROW_IF(conn == NULL, -1);
         EXEC(client_connect(conn, (char *)host, (char *)port));
 
-        EXEC(ssh_transport_init(&t, __sock_write, __sock_read, conn,
+        EXEC(ssh_transport_init(&t, live_sock_write, live_sock_read, conn,
                                 "libobject", NULL));
         EXEC(ssh_transport_exchange_banner(&t));
         EXEC(ssh_kex_session_run(&t));
@@ -139,8 +139,8 @@ static int test_ssh_live(TEST_ENTRY *entry, void *argc, void *argv)
             if (authed) {
                 memset(&out, 0, sizeof(out));
                 EXEC(ssh_channel_open_session(&ch, &t));
-                ch.on_stdout = __on_stdout;
-                ch.on_stderr = __on_stderr;
+                ch.on_stdout = live_on_stdout;
+                ch.on_stderr = live_on_stderr;
                 ch.ctx = &out;
 
                 EXEC(ssh_channel_exec(&ch, "echo hello-ssh; "

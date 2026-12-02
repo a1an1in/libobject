@@ -65,12 +65,10 @@
 | --- | --- | --- |
 | 新增 | `src/net/ssh/packet.c` + `src/include/libobject/net/ssh/ssh_packet.h` | 明文报文编解码（RFC 4253 §6）|
 | 新增 | `src/net/ssh/algo.c` + `src/include/libobject/net/ssh/ssh_algo.h` | name-list 算法协商 |
-| 新增 | `src/net/ssh/kex_init.c` + `src/include/libobject/net/ssh/ssh_kex.h` | KEXINIT payload 编解码（RFC 4253 §7.1）|
+| 新增 | `src/net/ssh/kex.c` + `src/include/libobject/net/ssh/ssh_kex.h` | KEXINIT 编解码、算法协商、KEX_ECDH payload |
 | 新增 | `src/net/ssh/wire.c` + `src/include/libobject/net/ssh/ssh_wire.h` | 线格式编码（uint32/string/mpint）|
 | 新增 | `src/net/ssh/kex_crypto.c` + `src/include/libobject/net/ssh/ssh_kex_crypto.h` | exchange hash H、KDF、curve25519 共享密钥 |
 | 新增 | `src/net/ssh/banner.c` + `src/include/libobject/net/ssh/ssh_banner.h` | 版本串生成/解析 |
-| 新增 | `src/net/ssh/kex_negotiate.c` | KEXINIT 算法协商 |
-| 新增 | `src/net/ssh/kex_ecdh.c` + `src/include/libobject/net/ssh/ssh_kex_ecdh.h` | KEX_ECDH_INIT/REPLY payload |
 | 新增 | `src/net/ssh/hostkey.c` + `src/include/libobject/net/ssh/ssh_hostkey.h` | 主机密钥/签名 blob 解析与 KEX 验签 |
 | 新增 | `src/net/ssh/transport.c` + `src/include/libobject/net/ssh/ssh_transport.h` | banner、明文/加密报文收发（AES-CTR + HMAC-SHA256）、会话密钥 |
 | 新增 | `src/net/ssh/kex_session.c` + `src/include/libobject/net/ssh/ssh_kex_session.h` | 客户端 KEX 会话：KEXINIT、curve25519、验签、NEWKEYS、密钥派生 |
@@ -566,9 +564,9 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 | X25519 | `src/crypto/kex/x25519.c` + `src/crypto/curve25519/fe25519.c` | ✅ |
 | Ed25519 | `src/crypto/sign/ed25519.c`（RFC 8032 向量 1~3）| ✅ |
 | Sign 门面 | `src/crypto/sign/Sign.c`（`set_alg` + 统一 verify/sign）| ✅ |
-| SSH 报文/协商 | `src/net/ssh/packet.c`、`algo.c`、`kex_init.c`、`wire.c` | ✅（M1 部分）|
+| SSH 报文/协商 | `src/net/ssh/packet.c`、`algo.c`、`kex.c`、`wire.c` | ✅（M1 部分）|
 | KEX 密码学 | `src/net/ssh/kex_crypto.c`（H / KDF / curve25519 共享密钥）| ✅（M1 部分）|
-| banner / 协商 / ECDH 报文 | `banner.c`、`kex_negotiate.c`、`kex_ecdh.c` | ✅（M1 部分）|
+| banner / KEX 报文 | `banner.c`、`kex.c` | ✅（M1 部分）|
 | 主机密钥/验签 | `hostkey.c`（Ed25519 / rsa-sha2-256/512，拒绝 ssh-rsa）| ✅（M1 部分）|
 | 传输层握手 | `transport.c`、`kex_session.c`（banner/KEXINIT/ECDH/NEWKEYS/密钥派生）| ✅（M1 部分）|
 | 加密报文管线 | `transport.c`（AES-CTR + HMAC-SHA256、序号、MAC 校验）| ✅（M1 部分）|
