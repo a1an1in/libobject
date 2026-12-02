@@ -6,6 +6,7 @@
 #include <libobject/crypto/Sign.h>
 #include <libobject/crypto/rsa_pkcs1.h>
 #include <libobject/crypto/ed25519.h>
+#include <libobject/crypto/dsa.h>
 
 static int __construct(Sign *sign, char *init_str)
 {
@@ -31,6 +32,10 @@ static int __set_alg(Sign *sign, char *name)
         sign->alg = SIGN_ALG_RSA_SHA512;
     } else if (!strcmp(name, "ed25519")) {
         sign->alg = SIGN_ALG_ED25519;
+    } else if (!strcmp(name, "dsa-sha1")) {
+        sign->alg = SIGN_ALG_DSA_SHA1;
+    } else if (!strcmp(name, "dsa-sha256")) {
+        sign->alg = SIGN_ALG_DSA_SHA256;
     } else {
         dbg_str(DBG_ERROR, "Sign: unknown alg '%s'", name);
         return -1;
@@ -77,6 +82,18 @@ static int __verify(Sign *sign, const sign_key_t *key,
             EXEC(ed25519_verify(key->pub, msg, msg_len, sig));
             break;
 
+        case SIGN_ALG_DSA_SHA1:
+        case SIGN_ALG_DSA_SHA256:
+            THROW_IF(key->type != SIGN_KEY_DSA_PUBLIC, -1);
+            EXEC(dsa_verify(sign->alg == SIGN_ALG_DSA_SHA1 ?
+                            DSA_HASH_SHA1 : DSA_HASH_SHA256,
+                            key->p, key->p_len,
+                            key->q, key->q_len,
+                            key->g, key->g_len,
+                            key->y, key->y_len,
+                            msg, msg_len, sig, sig_len));
+            break;
+
         default:
             THROW(-1);
         }
@@ -112,6 +129,18 @@ static int __sign(Sign *sign, const sign_key_t *key,
             THROW_IF(*sig_len < 64, -1);
             EXEC(ed25519_sign(key->priv, msg, msg_len, sig));
             *sig_len = 64;
+            break;
+
+        case SIGN_ALG_DSA_SHA1:
+        case SIGN_ALG_DSA_SHA256:
+            THROW_IF(key->type != SIGN_KEY_DSA_PRIVATE, -1);
+            EXEC(dsa_sign(sign->alg == SIGN_ALG_DSA_SHA1 ?
+                          DSA_HASH_SHA1 : DSA_HASH_SHA256,
+                          key->p, key->p_len,
+                          key->q, key->q_len,
+                          key->g, key->g_len,
+                          key->x, key->x_len,
+                          msg, msg_len, sig, sig_len));
             break;
 
         default:

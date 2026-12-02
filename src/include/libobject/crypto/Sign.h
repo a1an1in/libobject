@@ -20,11 +20,15 @@
 #define SIGN_ALG_RSA_SHA256 1
 #define SIGN_ALG_RSA_SHA512 2
 #define SIGN_ALG_ED25519    3
+#define SIGN_ALG_DSA_SHA1   4
+#define SIGN_ALG_DSA_SHA256 5
 
 #define SIGN_KEY_RSA_PUBLIC      1
 #define SIGN_KEY_RSA_PRIVATE     2
 #define SIGN_KEY_ED25519_PUBLIC  3
 #define SIGN_KEY_ED25519_PRIVATE 4
+#define SIGN_KEY_DSA_PUBLIC      5
+#define SIGN_KEY_DSA_PRIVATE     6
 
 typedef struct sign_key_s {
     int type;              /* SIGN_KEY_* */
@@ -42,6 +46,18 @@ typedef struct sign_key_s {
     int pub_len;
     const uint8_t *priv;
     int priv_len;
+
+    /* DSA：域参数 p/q/g，公钥 y，私钥 x（均为大端字节串） */
+    const uint8_t *p;
+    int p_len;
+    const uint8_t *q;
+    int q_len;
+    const uint8_t *g;
+    int g_len;
+    const uint8_t *y;
+    int y_len;
+    const uint8_t *x;
+    int x_len;
 } sign_key_t;
 
 typedef struct Sign_s Sign;
