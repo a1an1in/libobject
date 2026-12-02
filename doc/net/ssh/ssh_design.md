@@ -77,7 +77,7 @@
 | 新增 | `src/net/ssh/auth.c` + `src/include/libobject/net/ssh/ssh_auth.h` | 服务请求、none 探测、password 认证（首版）|
 | 新增 | `src/net/ssh/channel.c` + `src/include/libobject/net/ssh/ssh_channel.h` | session 通道、exec、stdout/stderr、exit-status |
 | 新增 | `src/net/ssh/SSH_Internal.h` | 常量、状态枚举、算法表、内部结构（对齐 `Vpn_Internal.h`）|
-| 重写 | `src/net/ssh/Client.c` | 对外 `SSH_Client` 类：配置、连接、执行、销毁 |
+| 实现 | `src/net/ssh/Client.c` | `SSH_Client` 门面：connect / auth_password / exec / close |
 | 重写 | `src/net/ssh/Session.c` | 认证 + 通道聚合（一个连接可开多 channel，首版 1 个）|
 | 新增 | `src/net/ssh/SSH_Command.c` + 头 | CLI：`xtools ssh`（见 §9）|
 | 扩展 | `src/encoding/digest/Digest_Sha256.c`、`Digest_Sha512.c` | 摘要（复用 Digest 框架）|
@@ -574,6 +574,7 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 | 真实互通 | `test_ssh_live`（docker OpenSSH：banner/KEX/NEWKEYS/ssh-userauth）| ✅（M1 验收）|
 | 认证 | `auth.c`（service request / none 探测 / password）| ✅（M2 部分）|
 | 通道 | `channel.c`（session/exec、stdout/stderr、exit-status、窗口调整）| ✅（M3 部分）|
+| 客户端门面 / CLI | `Client.c`（connect/auth_password/exec）、`SSH_Command.c`（`xtools ssh`）| ✅（可用）|
 | RSA PKCS#1 v1.5 | `src/crypto/sign/rsa_pkcs1.c`（verify/sign，SHA-256/512）| ✅ |
 | CSPRNG | `src/core/utils/random/rng.c` | 冒烟（非确定性）|
 | limb 核心层 | `src/core/utils/bn/bn_limb.{h,c}`（加/减/比较/乘法/位操作/Montgomery）| ✅ |
