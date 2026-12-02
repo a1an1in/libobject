@@ -292,7 +292,7 @@ SSH 需要的是两类能力，单独建模块：
 这样做的好处：接口只保留 SSH 真正需要的两个动作；与 `Skcipher`（对称）/`Digest`（摘要）
 形成"对称 / 摘要 / 签名 / 协商"的清晰分类；后期加 ECDSA、PQ 签名只需新增文件，不影响协议层。
 
-> `AkcipherRsa` 已实现 RSA PKCS#1 v1.5 加解密，但 SSH 不使用公钥加密，因此仍不复用；`AkcipherDsa` 是历史空壳，DSA 只做签名，不能提供有意义的 `encrypt/decrypt`。
+> `AkcipherRsa` 已实现 RSA PKCS#1 v1.5 加解密，但 SSH 不使用公钥加密，因此仍不复用；DSA 只做签名，由 `Sign` 门面提供（`dsa-sha1` / `dsa-sha256`）。
 
 ## 7. 关键数据结构
 

@@ -40,16 +40,16 @@ cipher->decrypt(cipher, AKCIPHER_KEY_TYPE_PRIVATE,
 Notes:
 
 - `Akcipher` is for **encryption/decryption**, not signatures.
-- DSA is a signature algorithm, so `AkcipherDsa` cannot provide
-  meaningful `encrypt/decrypt`; use the `Sign` facade for DSA instead.
+- DSA is signature-only; it has no `encrypt/decrypt`, so use the
+  `Sign` facade instead.
 - RSA signatures are also handled by `Sign` (`rsa-sha256` /
   `rsa-sha512`), not by `AkcipherRsa`.
 
 ## Signatures: DSA
 
 DSA is exposed through the `Sign` facade with algorithm names
-`dsa-sha1` and `dsa-sha256`. It is signature-only; there is no
-`AkcipherDsa.encrypt/decrypt`.
+`dsa-sha1` and `dsa-sha256`. It is signature-only; DSA has no
+`encrypt/decrypt` interface.
 
 - domain parameters `p`, `q`, `g` and the key are supplied by the caller;
 - public key: `y`; private key: `x`; all values are big-endian byte strings;
