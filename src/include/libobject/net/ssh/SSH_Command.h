@@ -4,8 +4,9 @@
 #include <libobject/argument/Command.h>
 
 /*
- * 命令行：xtools ssh -H host [-p port] -u user -P password -c "command"
- * 认证与执行成功后，stdout/stderr 直接输出到终端。
+ * 命令行（OpenSSH 风格）：
+ *   xtools ssh [-p port] [-k identity] [-P password] [user@]host [command...]
+ * 密码 -P 是扩展选项；用户/命令均使用位置参数。
  */
 typedef struct SSH_Command_s SSH_Command;
 
@@ -22,12 +23,9 @@ struct SSH_Command_s {
     int (*run_command)(SSH_Command *command);
 
     /* attribs */
-    char *host;
     char *port;
-    char *user;
     char *password;
     char *key;
-    char *command;
 };
 
 #endif

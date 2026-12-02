@@ -492,9 +492,8 @@ sequenceDiagram
 ### 9.1 CLI 草案
 
 ```text
-xtools ssh -H <host> [-p <port>] [-u <user>] [--password <pwd>]
-           [--key <私钥文件>] [--known-hosts <path>] [--accept-new]
-           [--legacy] [--timeout <秒>] -- <远程命令...>
+xtools ssh [-p <port>] [-k <私钥文件>] [-P <密码>]
+           [user@]host [远程命令...]
 ```
 
 - 成功：远程输出写到 stdout；失败：退出码 = 远端 `exit-status`，本地错误用负值并打日志；
@@ -589,7 +588,7 @@ xtools sshd -l <bind>:<port> --host-key <私钥> [--authorized-keys <path>]
 ```bash
 # 本地起 OpenSSH server（docker），验证 password / publickey / exec
 docker run --rm -d -p 2222:22 --name sshd-test linuxserver/openssh-server
-xtools ssh -H 127.0.0.1 -p 2222 -u test --password test -- "echo ok"
+xtools ssh -p 2222 -P test test@127.0.0.1 "echo ok"
 
 # Dropbear（更严格的报文解析）
 # Go x/crypto/ssh 写的测试服务端（可注入畸形包）

@@ -47,6 +47,8 @@ struct Command_s{
     int argc;
     char **argv;
     void *opaque;
+    /* 首个位置参数之后不再解析选项（OpenSSH 风格命令使用） */
+    int stop_options_at_first_arg;
 };
 
 #endif

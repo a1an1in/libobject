@@ -4,6 +4,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/argument/Command.h>
@@ -41,32 +42,58 @@ static int __on_stderr(void *ctx, const uint8_t *data, int len)
     return 1;
 }
 
+static int __copy_str(char *dst, int cap, const char *src)
+{
+    int n;
+
+    if (dst == NULL || src == NULL || cap <= 0) {
+        return -1;
+    }
+    n = snprintf(dst, (size_t)cap, "%s", src);
+
+    return (n < 0 || n >= cap) ? -1 : 1;
+}
+
+/* 把位置参数拼成远程命令（空格分隔） */
+static int __append_token(char *dst, int cap, int *len, const char *token)
+{
+    int n = (int)strlen(token);
+
+    if (*len + n + (*len > 0 ? 1 : 0) + 1 > cap) {
+        return -1;
+    }
+    if (*len > 0) {
+        dst[(*len)++] = ' ';
+    }
+    memcpy(dst + *len, token, (size_t)n);
+    *len += n;
+    dst[*len] = '\0';
+
+    return 1;
+}
+
 static int __construct(SSH_Command *command, char *init_str)
 {
     Command *c = (Command *)command;
+    int one = 1;
 
     c->set(c, "/Command/name", "ssh");
     c->set(c, "/Command/description",
-           "SSH client: connect, password auth, exec a command");
+           "SSH client: [user@]host [command...]");
+    /* 主机之后的参数（包括 -l 之类）都属于远程命令 */
+    c->set(c, "/Command/stop_options_at_first_arg", &one);
 
-    c->add_option(c, "--host", "-H", "",
-                  "target host (required)", __option_str_callback,
-                  &command->host);
+    c->add_argument(c, "", "[user@]host [command...]", NULL, NULL);
+
     c->add_option(c, "--port", "-p", "22",
                   "target port (default 22)", __option_str_callback,
                   &command->port);
-    c->add_option(c, "--user", "-u", "",
-                  "login user (required)", __option_str_callback,
-                  &command->user);
-    c->add_option(c, "--password", "-P", "",
-                  "login password (password auth)", __option_str_callback,
-                  &command->password);
     c->add_option(c, "--key", "-k", "",
                   "unencrypted OpenSSH Ed25519 private key (publickey auth)",
                   __option_str_callback, &command->key);
-    c->add_option(c, "--command", "-c", "",
-                  "command to execute (required)", __option_str_callback,
-                  &command->command);
+    c->add_option(c, "--password", "-P", "",
+                  "login password (password auth)", __option_str_callback,
+                  &command->password);
 
     return 0;
 }
@@ -80,31 +107,79 @@ static int __run_command(SSH_Command *command)
 {
     allocator_t *allocator = allocator_get_default_instance();
     SSH_Client *client = NULL;
-    int exit_status = -1;
-    int ret = 0;
+    char host[256] = {0}, user[128] = {0}, cmd[2048] = {0};
+    int cmd_len = 0, exit_status = -1;
+    int i, ret = 0;
+    const char *pos_host = NULL;
+    Argument *arg = NULL;
 
     TRY {
-        THROW_IF(command->host == NULL || command->host[0] == '\0', -1);
-        THROW_IF(command->user == NULL || command->user[0] == '\0', -1);
+        /* 位置参数：[user@]host [command...] */
+        arg = command->parent.get_argment(&command->parent, 0);
+        if (arg != NULL && arg->value != NULL) {
+            pos_host = STR2A(arg->value);
+        }
+        THROW_IF(pos_host == NULL || pos_host[0] == '\0', -1);
+
+        {
+            const char *at = strrchr(pos_host, '@');
+
+            if (at != NULL) {
+                int n = (int)(at - pos_host);
+
+                if (n > 0) {
+                    THROW_IF(n >= (int)sizeof(user), -1);
+                    memcpy(user, pos_host, (size_t)n);
+                    user[n] = '\0';
+                }
+                pos_host = at + 1;
+            }
+        }
+        EXEC(__copy_str(host, sizeof(host), pos_host));
+        THROW_IF(host[0] == '\0', -1);
+
+        if (user[0] == '\0') {
+            const char *u = getenv("USERNAME");
+
+            if (u == NULL) {
+                u = getenv("USER");
+            }
+            THROW_IF(u == NULL || u[0] == '\0', -1);
+            EXEC(__copy_str(user, sizeof(user), u));
+        }
+
+        for (i = 1; ; i++) {
+            const char *v;
+
+            arg = command->parent.get_argment(&command->parent, i);
+            if (arg == NULL || arg->value == NULL) {
+                break;
+            }
+            v = STR2A(arg->value);
+            if (v == NULL || v[0] == '\0') {
+                break;          /* 自动补齐的空参数 */
+            }
+            EXEC(__append_token(cmd, sizeof(cmd), &cmd_len, v));
+        }
+        THROW_IF(cmd[0] == '\0', -1);
+
         THROW_IF((command->password == NULL || command->password[0] == '\0') &&
                  (command->key == NULL || command->key[0] == '\0'), -1);
-        THROW_IF(command->command == NULL || command->command[0] == '\0', -1);
 
         client = object_new(allocator, "SSH_Client", NULL);
         THROW_IF(client == NULL, -1);
 
-        EXEC(client->connect(client, command->host,
+        EXEC(client->connect(client, host,
                              (command->port != NULL && command->port[0] != '\0')
                              ? command->port : "22"));
 
         if (command->key != NULL && command->key[0] != '\0') {
-            EXEC(client->auth_publickey(client, command->user, command->key));
+            EXEC(client->auth_publickey(client, user, command->key));
         } else {
-            EXEC(client->auth_password(client, command->user,
-                                       command->password));
+            EXEC(client->auth_password(client, user, command->password));
         }
 
-        EXEC(client->exec(client, command->command,
+        EXEC(client->exec(client, cmd,
                           __on_stdout, __on_stderr, NULL, &exit_status));
 
         if (exit_status != 0) {
