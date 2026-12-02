@@ -11,8 +11,8 @@
  * 调用方用 packet 层封装。
  */
 
-#define SSH_KEXINIT_NAME_MAX 256
-#define SSH_KEXINIT_LANG_MAX 64
+#define SSH_KEXINIT_NAME_MAX 1024
+#define SSH_KEXINIT_LANG_MAX 256
 
 typedef struct ssh_kexinit_s {
     uint8_t cookie[16];
