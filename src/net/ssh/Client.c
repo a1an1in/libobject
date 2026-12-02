@@ -8,6 +8,7 @@
 #include <libobject/net/ssh/Client.h>
 #include <libobject/net/ssh/ssh_kex_session.h>
 #include <libobject/net/ssh/ssh_auth.h>
+#include <libobject/net/ssh/ssh_keyfile.h>
 #include <libobject/concurrent/net/Client.h>
 
 static int __client_write(void *ctx, const uint8_t *buf, int len)
@@ -120,6 +121,26 @@ static int __auth_password(SSH_Client *client, const char *user,
     return ret;
 }
 
+static int __auth_publickey(SSH_Client *client, const char *user,
+                            const char *key_path)
+{
+    ssh_private_key_t key;
+    int ret = 0;
+
+    TRY {
+        THROW_IF(client->state < SSH_CLIENT_STATE_CONNECTED, -1);
+        THROW_IF(user == NULL || key_path == NULL, -1);
+
+        EXEC(ssh_keyfile_load(key_path, &key));
+        EXEC(ssh_auth_publickey(&client->transport, user, &key));
+        client->state = SSH_CLIENT_STATE_AUTHED;
+    } CATCH (ret) {
+        dbg_str(DBG_ERROR, "ssh client: publickey auth failed");
+    }
+
+    return ret;
+}
+
 static int __exec(SSH_Client *client, const char *command,
                   int (*on_stdout)(void *, const uint8_t *, int),
                   int (*on_stderr)(void *, const uint8_t *, int),
@@ -159,8 +180,9 @@ static class_info_entry_t client_class_info[] = {
     Init_Nfunc_Entry(2, SSH_Client, deconstruct, __deconstruct),
     Init_Vfunc_Entry(3, SSH_Client, connect, __connect),
     Init_Vfunc_Entry(4, SSH_Client, auth_password, __auth_password),
-    Init_Vfunc_Entry(5, SSH_Client, exec, __exec),
-    Init_Vfunc_Entry(6, SSH_Client, close, __close),
-    Init_End___Entry(7, SSH_Client),
+    Init_Vfunc_Entry(5, SSH_Client, auth_publickey, __auth_publickey),
+    Init_Vfunc_Entry(6, SSH_Client, exec, __exec),
+    Init_Vfunc_Entry(7, SSH_Client, close, __close),
+    Init_End___Entry(8, SSH_Client),
 };
 REGISTER_CLASS(SSH_Client, client_class_info);

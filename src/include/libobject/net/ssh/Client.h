@@ -40,6 +40,7 @@ struct SSH_Client_s {
 
     int (*connect)(SSH_Client *, const char *host, const char *service);
     int (*auth_password)(SSH_Client *, const char *user, const char *password);
+    int (*auth_publickey)(SSH_Client *, const char *user, const char *key_path);
     int (*exec)(SSH_Client *, const char *command,
                 int (*on_stdout)(void *, const uint8_t *, int),
                 int (*on_stderr)(void *, const uint8_t *, int),

@@ -3,6 +3,7 @@
 
 #include <libobject/basic_types.h>
 #include <libobject/net/ssh/ssh_transport.h>
+#include <libobject/net/ssh/ssh_keyfile.h>
 
 /*
  * SSH 用户认证（RFC 4252），当前实现：
@@ -28,5 +29,9 @@ int ssh_auth_none(ssh_transport_t *t, const char *user,
 /* 发送 method=password；成功返回 1，认证失败/协议错误返回负值 */
 int ssh_auth_password(ssh_transport_t *t, const char *user,
                       const char *password);
+
+/* Ed25519 公钥认证（私钥来自未加密 OpenSSH 私钥文件） */
+int ssh_auth_publickey(ssh_transport_t *t, const char *user,
+                       const ssh_private_key_t *key);
 
 #endif

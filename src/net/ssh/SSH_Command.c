@@ -59,8 +59,11 @@ static int __construct(SSH_Command *command, char *init_str)
                   "login user (required)", __option_str_callback,
                   &command->user);
     c->add_option(c, "--password", "-P", "",
-                  "login password (required)", __option_str_callback,
+                  "login password (password auth)", __option_str_callback,
                   &command->password);
+    c->add_option(c, "--key", "-k", "",
+                  "unencrypted OpenSSH Ed25519 private key (publickey auth)",
+                  __option_str_callback, &command->key);
     c->add_option(c, "--command", "-c", "",
                   "command to execute (required)", __option_str_callback,
                   &command->command);
@@ -83,7 +86,8 @@ static int __run_command(SSH_Command *command)
     TRY {
         THROW_IF(command->host == NULL || command->host[0] == '\0', -1);
         THROW_IF(command->user == NULL || command->user[0] == '\0', -1);
-        THROW_IF(command->password == NULL, -1);
+        THROW_IF((command->password == NULL || command->password[0] == '\0') &&
+                 (command->key == NULL || command->key[0] == '\0'), -1);
         THROW_IF(command->command == NULL || command->command[0] == '\0', -1);
 
         client = object_new(allocator, "SSH_Client", NULL);
@@ -92,7 +96,14 @@ static int __run_command(SSH_Command *command)
         EXEC(client->connect(client, command->host,
                              (command->port != NULL && command->port[0] != '\0')
                              ? command->port : "22"));
-        EXEC(client->auth_password(client, command->user, command->password));
+
+        if (command->key != NULL && command->key[0] != '\0') {
+            EXEC(client->auth_publickey(client, command->user, command->key));
+        } else {
+            EXEC(client->auth_password(client, command->user,
+                                       command->password));
+        }
+
         EXEC(client->exec(client, command->command,
                           __on_stdout, __on_stderr, NULL, &exit_status));
 

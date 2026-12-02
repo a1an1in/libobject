@@ -6,6 +6,7 @@
 #include <libobject/core/try.h>
 #include <libobject/net/ssh/ssh_auth.h>
 #include <libobject/net/ssh/ssh_wire.h>
+#include <libobject/crypto/Sign.h>
 
 #define SSH_MSG_EXT_INFO 7
 
@@ -184,6 +185,102 @@ int ssh_auth_password(ssh_transport_t *t, const char *user,
         }
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh auth: password failed");
+    }
+
+    return ret;
+}
+
+int ssh_auth_publickey(ssh_transport_t *t, const char *user,
+                       const ssh_private_key_t *key)
+{
+    allocator_t *allocator = allocator_get_default_instance();
+    uint8_t data[2048], body[4096], sig_blob[256];
+    uint8_t sig[64];
+    char methods[256] = {0};
+    int data_len = 0, body_len = 0, sig_blob_len = 0;
+    int sig_len = (int)sizeof(sig);
+    int success = 0;
+    sign_key_t sign_key;
+    Sign *sign = NULL;
+    int ret = 0;
+
+    TRY {
+        THROW_IF(t == NULL || user == NULL || key == NULL, -1);
+        THROW_IF(key->priv_len != 64 || key->pub_len != 32, -1);
+        THROW_IF(strcmp(key->type, "ssh-ed25519") != 0, -1);
+
+        /* 待签名数据：string session_id || byte 50 || 请求字段 */
+        {
+            uint32_t sid_len = sizeof(t->session_id);
+            uint8_t *p = data;
+
+            p[0] = (uint8_t)(sid_len >> 24);
+            p[1] = (uint8_t)(sid_len >> 16);
+            p[2] = (uint8_t)(sid_len >> 8);
+            p[3] = (uint8_t)sid_len;
+            memcpy(p + 4, t->session_id, sid_len);
+            data_len = 4 + (int)sid_len;
+
+            data[data_len++] = SSH_MSG_USERAUTH_REQUEST;
+            EXEC(ssh_wire_put_cstring(data, sizeof(data), &data_len, user));
+            EXEC(ssh_wire_put_cstring(data, sizeof(data), &data_len,
+                                      "ssh-connection"));
+            EXEC(ssh_wire_put_cstring(data, sizeof(data), &data_len,
+                                      "publickey"));
+            THROW_IF(data_len + 1 > (int)sizeof(data), -1);
+            data[data_len++] = 1;          /* TRUE：带签名 */
+            EXEC(ssh_wire_put_cstring(data, sizeof(data), &data_len,
+                                      "ssh-ed25519"));
+            EXEC(ssh_wire_put_string(data, sizeof(data), &data_len,
+                                     key->pub_blob, key->pub_blob_len));
+        }
+
+        sign = object_new(allocator, "Sign", NULL);
+        THROW_IF(sign == NULL, -1);
+        EXEC(sign->set_alg(sign, "ed25519"));
+
+        memset(&sign_key, 0, sizeof(sign_key));
+        sign_key.type = SIGN_KEY_ED25519_PRIVATE;
+        sign_key.priv = key->priv;
+        sign_key.priv_len = key->priv_len;
+
+        EXEC(sign->sign(sign, &sign_key, data, data_len, sig, &sig_len));
+        THROW_IF(sig_len != 64, -1);
+
+        sig_blob_len = 0;
+        EXEC(ssh_wire_put_cstring(sig_blob, sizeof(sig_blob), &sig_blob_len,
+                                  "ssh-ed25519"));
+        EXEC(ssh_wire_put_string(sig_blob, sizeof(sig_blob), &sig_blob_len,
+                                 sig, sig_len));
+
+        body_len = 0;
+        EXEC(ssh_wire_put_cstring(body, sizeof(body), &body_len, user));
+        EXEC(ssh_wire_put_cstring(body, sizeof(body), &body_len,
+                                  "ssh-connection"));
+        EXEC(ssh_wire_put_cstring(body, sizeof(body), &body_len,
+                                  "publickey"));
+        THROW_IF(body_len + 1 > (int)sizeof(body), -1);
+        body[body_len++] = 1;              /* has signature */
+        EXEC(ssh_wire_put_cstring(body, sizeof(body), &body_len,
+                                  "ssh-ed25519"));
+        EXEC(ssh_wire_put_string(body, sizeof(body), &body_len,
+                                 key->pub_blob, key->pub_blob_len));
+        EXEC(ssh_wire_put_string(body, sizeof(body), &body_len,
+                                 sig_blob, sig_blob_len));
+
+        EXEC(ssh_transport_send_packet(t, SSH_MSG_USERAUTH_REQUEST,
+                                       body, body_len));
+        EXEC(__wait_auth_reply(t, methods, sizeof(methods), &success));
+
+        if (!success) {
+            dbg_str(DBG_ERROR, "ssh auth: publickey rejected, methods='%s'",
+                    methods);
+            THROW(-1);
+        }
+    } CATCH (ret) {
+        dbg_str(DBG_ERROR, "ssh auth: publickey failed");
+    } FINALLY {
+        object_destroy(sign);
     }
 
     return ret;

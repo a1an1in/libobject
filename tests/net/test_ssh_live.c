@@ -19,6 +19,7 @@
 #include <libobject/net/ssh/ssh_kex_session.h>
 #include <libobject/net/ssh/ssh_auth.h>
 #include <libobject/net/ssh/ssh_channel.h>
+#include <libobject/net/ssh/ssh_keyfile.h>
 #include <libobject/net/ssh/ssh_wire.h>
 
 typedef struct live_out_s {
@@ -81,9 +82,11 @@ static int test_ssh_live(TEST_ENTRY *entry, void *argc, void *argv)
     ssh_transport_t t;
     const char *user = getenv("LIBOBJECT_SSH_USER");
     const char *password = getenv("LIBOBJECT_SSH_PASSWORD");
+    const char *key_path = getenv("LIBOBJECT_SSH_KEY");
     char methods[256] = {0};
     live_out_t out;
     ssh_channel_t ch;
+    int authed = 0;
     int ret = 0;
 
     if (host == NULL) {
@@ -118,11 +121,22 @@ static int test_ssh_live(TEST_ENTRY *entry, void *argc, void *argv)
             EXEC(ssh_auth_none(&t, user, methods, sizeof(methods)));
             dbg_str(DBG_INFO, "ssh live: auth methods '%s'", methods);
 
-            if (password != NULL) {
+            if (key_path != NULL) {
+                ssh_private_key_t key;
+
+                EXEC(ssh_keyfile_load(key_path, &key));
+                EXEC(ssh_auth_publickey(&t, user, &key));
+                authed = 1;
+                dbg_str(DBG_INFO, "ssh live: publickey auth ok (user '%s')",
+                        user);
+            } else if (password != NULL) {
                 EXEC(ssh_auth_password(&t, user, password));
+                authed = 1;
                 dbg_str(DBG_INFO, "ssh live: password auth ok (user '%s')",
                         user);
+            }
 
+            if (authed) {
                 memset(&out, 0, sizeof(out));
                 EXEC(ssh_channel_open_session(&ch, &t));
                 ch.on_stdout = __on_stdout;

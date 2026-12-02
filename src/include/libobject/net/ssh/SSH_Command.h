@@ -26,6 +26,7 @@ struct SSH_Command_s {
     char *port;
     char *user;
     char *password;
+    char *key;
     char *command;
 };
 
