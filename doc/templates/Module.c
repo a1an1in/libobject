@@ -18,10 +18,8 @@ static int __deconstruct(Module *module)
     return 0;
 }
 
-static class_info_entry_t module_class_info[] = {
-    Init_Obj___Entry(0, Obj, parent),
-    Init_Nfunc_Entry(1, Module, construct, __construct),
-    Init_Nfunc_Entry(2, Module, deconstruct, __deconstruct),
-    Init_End___Entry(3, Module),
-};
-REGISTER_CLASS(Module, module_class_info);
+DEFINE_CLASS(
+    EXTENDS(Module, Obj),
+    Class_NFunc_Entry(construct, __construct),
+    Class_NFunc_Entry(deconstruct, __deconstruct)
+);

@@ -38,12 +38,12 @@
 #include <libobject/core/utils/registry/registry.h>
 #include "Module_Test.h"
 
-static int __construct(Test *test, char *init_str)
+static int __construct(Module_Test *test, char *init_str)
 {
     return 0;
 }
 
-static int __deconstrcut(Test *test)
+static int __deconstruct(Module_Test *test)
 {
     return 0;
 }
@@ -64,14 +64,12 @@ static int __teardown(Module_Test *test)
     return 0;
 }
 
-static class_info_entry_t module_test_class_info[] = {
-    Init_Obj___Entry(0 , Test, parent),
-    Init_Nfunc_Entry(1 , Module_Test, construct, __construct),
-    Init_Nfunc_Entry(2 , Module_Test, deconstruct, __deconstrcut),
-    Init_Vfunc_Entry(3 , Module_Test, set, NULL),
-    Init_Vfunc_Entry(4 , Module_Test, get, NULL),
-    Init_Vfunc_Entry(5 , Module_Test, setup, __setup),
-    Init_Vfunc_Entry(6 , Module_Test, teardown, __teardown),
-    Init_End___Entry(7 , Module_Test),
-};
-REGISTER_CLASS(Module_Test, module_test_class_info);
+DEFINE_CLASS(
+    EXTENDS(Module_Test, Test),
+    Class_NFunc_Entry(construct, __construct),
+    Class_NFunc_Entry(deconstruct, __deconstruct),
+    Class_VFunc_Entry(set, NULL),
+    Class_VFunc_Entry(get, NULL),
+    Class_VFunc_Entry(setup, __setup),
+    Class_VFunc_Entry(teardown, __teardown)
+);

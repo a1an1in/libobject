@@ -41,7 +41,7 @@
 
 | 能力 | 现有实现 | 本模块怎么用 |
 | --- | --- | --- |
-| 对象模型 / 类注册 | [`Obj.h`](../../src/include/libobject/core/Obj.h)、`REGISTER_CLASS`、`Init_*_Entry`（[`class_info.h`](../../src/include/libobject/core/class_info.h)） | `SSH_Client` / `SSH_Session` / `SSH_Transport` 都按现有类写法注册 |
+| 对象模型 / 类注册 | [`Obj.h`](../../src/include/libobject/core/Obj.h)、`DEFINE_CLASS` / `DEFINE_COMMAND`（[`class_info.h`](../../src/include/libobject/core/class_info.h)） | `SSH_Client` / `SSH_Session` 等新代码用 `DEFINE_CLASS` 注册 |
 | 内存 | `allocator_t` + `allocator_mem_alloc/zalloc`（用法见 [`Vpn_Command.c`](../../src/net/vpn/Vpn_Command.c)） | 所有对象/缓冲经 allocator；析构集中释放 |
 | 错误处理 | [`try.h`](../../src/include/libobject/core/try.h)：`TRY/CATCH/FINALLY/EXEC/THROW_IF` | 全模块统一使用；函数**单一出口** `return ret;` |
 | 日志 | `dbg_str(DBG_VIP/INFO/WARN/ERROR, ...)`（[`debug.h`](../../src/include/libobject/core/utils/dbg/debug.h)） | 新增 `SSH_*` 日志级别宏（对齐 `NET_*` 风格）|
@@ -296,7 +296,7 @@ SSH 需要的是两类能力，单独建模块：
 
 ## 7. 关键数据结构
 
-沿用现有风格：`Obj` 派生 + 方法指针 + `REGISTER_CLASS`；内部结构放 `SSH_Internal.h`。
+沿用现有风格：`Obj` 派生 + 方法指针 + `DEFINE_CLASS`；内部结构放 `SSH_Internal.h`。
 
 ```c
 /* 算法描述：静态 const 表，新增算法只加一行（同 vpn 控制帧分派表的思路） */
@@ -477,13 +477,13 @@ sequenceDiagram
 
 ## 9. 代码风格与实现约定（与当前仓库统一）
 
-1. **文件内布局**：头注释（`@file/@Synopsis/@author/@date` 可选，与旧文件一致）→ `#include` → 静态辅助函数（`__` 前缀）→ 对外实现 → 末尾 `class_info_entry_t` + `REGISTER_CLASS`；
-2. **函数命名**：静态内部 `__xxx()`；跨文件内部 `ssh_xxx()`；对外即类方法；
+1. **文件内布局**：头注释（`@file/@Synopsis/@author/@date` 可选，与旧文件一致）→ `#include` → 文件级 helper（`ssh_<module>_` 前缀）→ 对外实现 → 末尾 `DEFINE_CLASS` / `DEFINE_COMMAND`；
+2. **函数命名**：OO vfunc 用 `__xxx()`；纯 C helper 与公共 API 用 `ssh_<module>_xxx()`，同模块主语一致；测试入口 `test_ssh_*`；
 3. **错误处理**：`TRY { ... EXEC(...); THROW_IF(cond, -1); } CATCH (ret) {} FINALLY {}`，函数单一出口；失败返回负值；
 4. **日志**：只走 `dbg_str`，级别语义按现有约定（`VIP` 关键流程、`INFO` 协议状态变化、`WARN` 可恢复异常、`ERROR` 失败）；新增 `SSH_*` 宏与 `NET_*` 并列；
-5. **内存**：全部 allocator；禁止裸 `malloc`（与 `p2p` 保持一致）；字符串用 `String`，定长协议字段用栈数组；
+5. **内存**：对象与长期结构用 allocator；协议报文的临时缓冲可用 `malloc/free`（必须成对释放）；定长协议字段用栈数组；
 6. **并发**：单事件线程模型——socket 读、定时器、状态机都在事件线程；主线程只做阻塞等待（同 `vpn_run`）；
-7. **CLI**：`SSH_Command` 按 `Vpn_Command.c` 模板（`add_option` + `__run_command` + `REGISTER_APP_CMD`），
+7. **CLI**：`SSH_Command` 按 `Vpn_Command.c` 模板（`add_option` + `__run_command` + `DEFINE_COMMAND`），
    选项命名风格沿用现有长短选项；
 8. **不做隐式行为**：算法/路径/默认值全部显式；配置结构体零初始化后逐项赋值（同 `vpn_cfg_t`）。
 

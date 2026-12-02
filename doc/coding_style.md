@@ -118,9 +118,41 @@ sign_key_t
 
 ## 5. OO 类框架约定
 
-- 类通过 `REGISTER_CLASS` 注册。
-- `construct` / `deconstruct` 用 `Init_Nfunc_Entry`；
-- 其它公开方法用 `Init_Vfunc_Entry`，实现函数用 `__` 前缀。
+新代码优先使用 `DEFINE_CLASS` / `DEFINE_COMMAND`（定义在 `libobject/core/class_info.h`），不要再手写 `class_info_entry_t` 数组 + `REGISTER_CLASS` / `REGISTER_APP_CMD`。
+
+普通类：
+
+```c
+DEFINE_CLASS(
+    EXTENDS(Gpio, Obj),
+    Class_NFunc_Entry(construct, __construct),
+    Class_NFunc_Entry(deconstruct, __deconstruct),
+    Class_VFunc_Entry(open, __open),
+    Class_VFunc_Entry(close, __close)
+);
+```
+
+Command 子类：
+
+```c
+DEFINE_COMMAND(
+    EXTENDS(SSH_Command, Command),
+    Class_NFunc_Entry(construct, __construct),
+    Class_NFunc_Entry(deconstruct, __deconstruct),
+    Class_VFunc_Entry(set, NULL),
+    Class_VFunc_Entry(get, NULL),
+    Class_VFunc_Entry(run_command, __run_command)
+);
+```
+
+约定：
+
+- 第一个参数写 `EXTENDS(子类, 父类)`；
+- `DEFINE_CLASS` / `DEFINE_COMMAND` 会自动生成父类条目和结束条目，**不要**再手写 `Class_Obj___Entry` / `Class_End___Entry`；
+- `construct` / `deconstruct` 用 `Class_NFunc_Entry`；
+- 其它公开方法用 `Class_VFunc_Entry`，实现函数用 `__` 前缀；
+- 继承但未覆盖的方法写 `Class_VFunc_Entry(name, NULL)`；
+- 旧写法（`Init_Obj___Entry` / `Init_Nfunc_Entry` / `Init_Vfunc_Entry` / `Init_End___Entry` + `REGISTER_CLASS` / `REGISTER_APP_CMD`）仅用于存量代码，修改到该类时逐步迁移。
 - **不要随意覆盖 `set` / `get`**：
   - 框架依赖父类 `set` 安装 vfunc；
   - 需要自定义属性时用专用方法，例如 `set_alg`、`set_key`。
