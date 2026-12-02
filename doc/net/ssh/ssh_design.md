@@ -48,8 +48,8 @@
 | TCP + 事件驱动 | [`Client.h`](../../src/include/libobject/concurrent/net/Client.h) + `client_trustee()`；参考 [`Stun.c`](../../src/net/p2p/stun/Stun.c) 的用法 | 传输层直接复用 `Client`，收包走事件回调，不新写 socket 循环 |
 | 事件/定时器 | `io_worker` / `timer_worker`（[`worker_api.h`](../../src/include/libobject/concurrent/worker_api.h)） | 连接超时、rekey 定时、keepalive 用 `timer_worker` |
 | 容器/字符串 | `String`、`Vector`、`Linked_List`（core） | known_hosts 行解析、算法列表拼接 |
-| 大数 | [`big_number.h`](../../src/include/libobject/core/utils/bn/big_number.h)（add/sub/mul/div） | **需补 `bn_mod_exp`**（DH-group14 / RSA 验签用）|
-| 非对称（签名/协商） | `Akcipher` / `AkcipherDsa`（[`Akcipher.c`](../../src/crypto/akcipher/Akcipher.c)）**为空壳且无 sign/verify** | **不复用**：另建 `src/crypto/sign`、`src/crypto/kex`（见 §6.4）|
+| 大数 | [`big_number.h`](../../src/include/libobject/core/utils/bn/big_number.h)（add/sub/mul/div、`bn_mod_exp`、`bn_mod`、`bn_prime`）| RSA/DH/KEX 已复用 |
+| 非对称加解密 | `Akcipher` + `AkcipherRsa`（RSA PKCS#1 v1.5） | **不复用**：SSH 不使用公钥加密 |
 | 对称加密框架 | `Skcipher` + `SkcipherAlgo` / `SkcipherMode`（[`Skcipher.h`](../../src/include/libobject/crypto/Skcipher.h)） | 复用框架；按 `SkcipherModeCbc.c` 的样式**新增 CTR 模式** |
 | AES | [`Aes.c`](../../src/crypto/skcipher/Aes.c)（现只有 ECB/CBC） | 复用 AES 内核，补 CTR 即可满足首版 `aes*-ctr` |
 | 摘要框架 | `Digest` + `Digest_Sha1.c`（[`Digest.h`](../../src/include/libobject/encoding/Digest.h)） | 按同模式新增 `Digest_Sha256.c` / `Digest_Sha512.c` |
@@ -292,7 +292,7 @@ SSH 需要的是两类能力，单独建模块：
 这样做的好处：接口只保留 SSH 真正需要的两个动作；与 `Skcipher`（对称）/`Digest`（摘要）
 形成"对称 / 摘要 / 签名 / 协商"的清晰分类；后期加 ECDSA、PQ 签名只需新增文件，不影响协议层。
 
-> `Akcipher`/`AkcipherDsa` 保持原样不动（历史代码），本文与实现都不依赖它。
+> `AkcipherRsa` 已实现 RSA PKCS#1 v1.5 加解密，但 SSH 不使用公钥加密，因此仍不复用；`AkcipherDsa` 是历史空壳，DSA 只做签名，不能提供有意义的 `encrypt/decrypt`。
 
 ## 7. 关键数据结构
 
