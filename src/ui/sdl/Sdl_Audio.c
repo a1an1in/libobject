@@ -268,7 +268,7 @@ static int __play(Sdl_Audio *sdl_audio)
     return 0;
 }
 
-static int __pause(Sdl_Audio *sdl_audio)
+static int __sdl_audio_pause(Sdl_Audio *sdl_audio)
 {
 #if 0
     SDL_PauseAudio(1); //play
@@ -295,7 +295,7 @@ static class_info_entry_t sdl_audio_class_info[] = {
     Init_Vfunc_Entry(4 , Sdl_Audio, get, NULL),
     Init_Vfunc_Entry(5 , Sdl_Audio, init, __init),
     Init_Vfunc_Entry(6 , Sdl_Audio, play, __play),
-    Init_Vfunc_Entry(7 , Sdl_Audio, pause, __pause),
+    Init_Vfunc_Entry(7 , Sdl_Audio, pause, __sdl_audio_pause),
     Init_Vfunc_Entry(8 , Sdl_Audio, close, __close),
     Init_Str___Entry(9 , Sdl_Audio, path, NULL),
     Init_End___Entry(10, Sdl_Audio),
