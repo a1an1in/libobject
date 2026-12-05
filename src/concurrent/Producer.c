@@ -56,7 +56,11 @@ static int __construct(Producer *producer, char *init_str)
      */
     {
         int lock_type = PTHREAD_MUTEX_LOCK;
-        producer->workers->set(producer->workers, "lock_type", &lock_type);
+        Linked_List *workers = (Linked_List *)producer->workers;
+
+        if (llist_set(workers->llist, "lock_type", &lock_type) < 0) {
+            return -1;
+        }
     }
 
     return 0;
