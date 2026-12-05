@@ -93,8 +93,8 @@ static int test_bn_mod_exp_invalid(TEST_ENTRY *entry, void *argc, void *argv)
     int ret = 0;
     int rc;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         /* 偶数模 */
         rc = bn_mod_exp(out, sizeof(out), &out_len, base, 1, exp, 1, even_mod, 2);
         THROW_IF(rc > 0, -1);
@@ -109,8 +109,9 @@ static int test_bn_mod_exp_invalid(TEST_ENTRY *entry, void *argc, void *argv)
         THROW_IF(rc > 0, -1);
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "bn_mod_exp invalid-input check failed");
+    } FINALLY {
+        test_log_enable_errors();
     }
-    test_log_restore();
 
     return ret;
 }

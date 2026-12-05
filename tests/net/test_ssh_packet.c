@@ -69,8 +69,8 @@ static int test_ssh_packet_negative(TEST_ENTRY *entry, void *argc, void *argv)
     int out_len = 0, consumed = 0, body_out_len = 0;
     int ret;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         EXEC(ssh_packet_encode(out, sizeof(out), &out_len, 20, body, 8));
 
         /* 数据不完整 */
@@ -91,8 +91,9 @@ static int test_ssh_packet_negative(TEST_ENTRY *entry, void *argc, void *argv)
         THROW_IF(ssh_packet_encode(out, 8, &out_len, 20, body, 8) > 0, -1);
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "packet negative case failed");
+    } FINALLY {
+        test_log_enable_errors();
     }
-    test_log_restore();
 
     return ret;
 }

@@ -97,16 +97,17 @@ static int test_bn_mod_invalid(TEST_ENTRY *entry, void *argc, void *argv)
     int out_len = 0;
     int ret;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         /* 模数为 0 */
         THROW_IF(bn_mod(out, sizeof(out), &out_len, a, 4, zero, 4) > 0, -1);
         /* 输出缓冲不足（模数 4 字节，dest 只有 2 字节） */
         THROW_IF(bn_mod(out, 2, &out_len, a, 4, m, 4) > 0, -1);
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "bn_mod invalid-input check failed");
+    } FINALLY {
+        test_log_enable_errors();
     }
-    test_log_restore();
 
     return ret;
 }

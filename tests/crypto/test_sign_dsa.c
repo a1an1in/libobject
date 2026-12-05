@@ -46,8 +46,8 @@ static int test_sign_dsa(TEST_ENTRY *entry, void *argc, void *argv)
     int sig_len = sizeof(sig);
     int ret = 0;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         THROW_IF(hex_decode(DSA_P_HEX, p, sizeof(p)) != 128, -1);
         THROW_IF(hex_decode(DSA_Q_HEX, q, sizeof(q)) != DSA_Q_LEN, -1);
         THROW_IF(hex_decode(DSA_G_HEX, g, sizeof(g)) != 128, -1);
@@ -101,9 +101,9 @@ static int test_sign_dsa(TEST_ENTRY *entry, void *argc, void *argv)
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "sign dsa test failed");
     } FINALLY {
+        test_log_enable_errors();
         object_destroy(sign);
     }
-    test_log_restore();
 
     return ret;
 }
@@ -124,8 +124,8 @@ static int test_sign_dsa_openssl_vector(TEST_ENTRY *entry, void *argc, void *arg
     int sig_len = DSA_Q_LEN * 2;
     int ret = 0;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         THROW_IF(hex_decode(DSA_P_HEX, p, sizeof(p)) != 128, -1);
         THROW_IF(hex_decode(DSA_Q_HEX, q, sizeof(q)) != DSA_Q_LEN, -1);
         THROW_IF(hex_decode(DSA_G_HEX, g, sizeof(g)) != 128, -1);
@@ -157,9 +157,9 @@ static int test_sign_dsa_openssl_vector(TEST_ENTRY *entry, void *argc, void *arg
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "sign dsa openssl vector failed");
     } FINALLY {
+        test_log_enable_errors();
         object_destroy(sign);
     }
-    test_log_restore();
 
     return ret;
 }

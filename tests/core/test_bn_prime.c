@@ -172,8 +172,8 @@ static int test_bn_prime_invalid(TEST_ENTRY *entry, void *argc, void *argv)
     int p_len = 0;
     int ret;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         /* bits 太小 */
         THROW_IF(bn_prime(p, sizeof(p), &p_len, 8) > 0, -1);
         /* 输出缓冲不足（128 位需要 16 字节） */
@@ -182,8 +182,9 @@ static int test_bn_prime_invalid(TEST_ENTRY *entry, void *argc, void *argv)
         THROW_IF(bn_prime(p, sizeof(p), &p_len, 4097) > 0, -1);
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "bn_prime invalid-input check failed");
+    } FINALLY {
+        test_log_enable_errors();
     }
-    test_log_restore();
 
     return ret;
 }

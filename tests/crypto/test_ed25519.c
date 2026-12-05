@@ -125,8 +125,8 @@ static int test_ed25519_negative(TEST_ENTRY *entry, void *argc, void *argv)
     int msg_len;
     int ret;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         THROW_IF(hex_decode(g_cases[1].seed, seed, 32) != 32, -1);
         THROW_IF(hex_decode(g_cases[1].pub, pub, 32) != 32, -1);
         THROW_IF(hex_decode(g_cases[1].sig, sig, 64) != 64, -1);
@@ -161,9 +161,10 @@ static int test_ed25519_negative(TEST_ENTRY *entry, void *argc, void *argv)
         ret = 1;
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ed25519 negative case failed");
+    } FINALLY {
+        test_log_enable_errors();
     }
 
-    test_log_restore();
 
     return ret;
 }

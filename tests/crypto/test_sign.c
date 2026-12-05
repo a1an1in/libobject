@@ -37,8 +37,8 @@ static int test_sign_dispatch(TEST_ENTRY *entry, void *argc, void *argv)
     Sign *sign = NULL;
     int ret;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         sign = object_new(allocator, "Sign", NULL);
         THROW_IF(sign == NULL, -1);
 
@@ -55,9 +55,9 @@ static int test_sign_dispatch(TEST_ENTRY *entry, void *argc, void *argv)
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "sign dispatch failed");
     } FINALLY {
+        test_log_enable_errors();
         object_destroy(sign);
     }
-    test_log_restore();
 
     return ret;
 }
@@ -123,8 +123,8 @@ static int test_sign_ed25519(TEST_ENTRY *entry, void *argc, void *argv)
     Sign *sign = NULL;
     int sig_len, ret;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         THROW_IF(hex_decode("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
                            seed, 32) != 32, -1);
         THROW_IF(hex_decode("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
@@ -163,9 +163,9 @@ static int test_sign_ed25519(TEST_ENTRY *entry, void *argc, void *argv)
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "sign ed25519 facade failed");
     } FINALLY {
+        test_log_enable_errors();
         object_destroy(sign);
     }
-    test_log_restore();
 
     return ret;
 }

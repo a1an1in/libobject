@@ -75,8 +75,8 @@ static int test_ssh_kexinit_negative(TEST_ENTRY *entry, void *argc, void *argv)
     int buf_len = 0;
     int ret;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         kexinit_fill(&in);
 
         /* 编码缓冲不足 */
@@ -105,8 +105,9 @@ static int test_ssh_kexinit_negative(TEST_ENTRY *entry, void *argc, void *argv)
         }
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "kexinit negative case failed");
+    } FINALLY {
+        test_log_enable_errors();
     }
-    test_log_restore();
 
     return ret;
 }

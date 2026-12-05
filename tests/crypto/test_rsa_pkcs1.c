@@ -102,8 +102,8 @@ static int test_rsa_pkcs1_negative(TEST_ENTRY *entry, void *argc, void *argv)
     uint8_t n[128], sig[128], bad[128];
     int ret;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         THROW_IF(hex_decode(RSA_N_HEX, n, sizeof(n)) != 128, -1);
         THROW_IF(hex_decode(SIG256_HEX, sig, sizeof(sig)) != 128, -1);
 
@@ -130,8 +130,9 @@ static int test_rsa_pkcs1_negative(TEST_ENTRY *entry, void *argc, void *argv)
                                   sig, 64) > 0, -1);
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "rsa negative case failed");
+    } FINALLY {
+        test_log_enable_errors();
     }
-    test_log_restore();
 
     return ret;
 }

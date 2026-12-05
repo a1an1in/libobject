@@ -71,8 +71,8 @@ static int test_ssh_keyfile_negative(TEST_ENTRY *entry, void *argc, void *argv)
     ssh_private_key_t key;
     int ret = 0;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         /* 不存在的文件 */
         THROW_IF(ssh_keyfile_load("no-such-key-file", &key) > 0, -1);
 
@@ -91,10 +91,11 @@ static int test_ssh_keyfile_negative(TEST_ENTRY *entry, void *argc, void *argv)
         THROW_IF(ssh_keyfile_load(KEYFILE_TMP, &key) > 0, -1);
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh keyfile negative test failed");
+    } FINALLY {
+        test_log_enable_errors();
     }
 
     remove(KEYFILE_TMP);
-    test_log_restore();
 
     return ret;
 }

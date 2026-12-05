@@ -23,8 +23,8 @@ static int test_akcipher_rsa(TEST_ENTRY *entry, void *argc, void *argv)
     void *key = NULL;
     int ret = 0;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         cipher = object_new(allocator, "AkcipherRsa", NULL);
         THROW_IF(cipher == NULL, -1);
 
@@ -98,9 +98,9 @@ static int test_akcipher_rsa(TEST_ENTRY *entry, void *argc, void *argv)
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "akcipher rsa test failed");
     } FINALLY {
+        test_log_enable_errors();
         object_destroy(cipher);
     }
-    test_log_restore();
 
     return ret;
 }

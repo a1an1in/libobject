@@ -68,8 +68,8 @@ static int test_ssh_kex_negotiate(TEST_ENTRY *entry, void *argc, void *argv)
     ssh_kex_negotiated_t n;
     int ret = 0;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         /* 两边顺序不同：按客户端顺序选择 */
         kex_session_fill_kexinit(&c,
             "curve25519-sha256,diffie-hellman-group14-sha256",
@@ -96,8 +96,9 @@ static int test_ssh_kex_negotiate(TEST_ENTRY *entry, void *argc, void *argv)
         THROW_IF(ssh_kex_negotiate(&c, &s, &n) > 0, -1);
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh kex negotiate failed");
+    } FINALLY {
+        test_log_enable_errors();
     }
-    test_log_restore();
 
     return ret;
 }
@@ -111,8 +112,8 @@ static int test_ssh_ecdh_payload(TEST_ENTRY *entry, void *argc, void *argv)
     int buf_len = 0, k_s_out_len = 0, sig_out_len = 0;
     int i, ret = 0;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         for (i = 0; i < 32; i++) {
             q_c[i] = (uint8_t)i;
             q_s[i] = (uint8_t)(0x80 + i);
@@ -149,8 +150,9 @@ static int test_ssh_ecdh_payload(TEST_ENTRY *entry, void *argc, void *argv)
                                            &sig_out_len) > 0, -1);
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh ecdh payload failed");
+    } FINALLY {
+        test_log_enable_errors();
     }
-    test_log_restore();
 
     return ret;
 }

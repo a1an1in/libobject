@@ -508,8 +508,8 @@ static int test_ssh_transport_negative(TEST_ENTRY *entry, void *argc, void *argv
     ssh_transport_t t;
     int ret = 0;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         /* 1. 签名被篡改：协议验签必须失败 */
         s = calloc(1, sizeof(*s));
         THROW_IF(s == NULL, -1);
@@ -531,10 +531,11 @@ static int test_ssh_transport_negative(TEST_ENTRY *entry, void *argc, void *argv
         THROW_IF(ssh_kex_session_run(&t) > 0, -1);
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh transport negative test failed");
+    } FINALLY {
+        test_log_enable_errors();
     }
 
     free(s);
-    test_log_restore();
 
     return ret;
 }
@@ -601,8 +602,8 @@ static int test_ssh_transport_encrypted(TEST_ENTRY *entry, void *argc, void *arg
     int body_len;
     int i, ret = 0;
 
-    test_log_expect_errors();
     TRY {
+        test_log_disable_errors();
         s = calloc(1, sizeof(*s));
         THROW_IF(s == NULL, -1);
         EXEC(fake_server_init(s, 0));
@@ -682,10 +683,11 @@ static int test_ssh_transport_encrypted(TEST_ENTRY *entry, void *argc, void *arg
         ssh_transport_deinit(&client);
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh transport encrypted test failed");
+    } FINALLY {
+        test_log_enable_errors();
     }
 
     free(s);
-    test_log_restore();
 
     return ret;
 }
