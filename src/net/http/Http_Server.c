@@ -298,9 +298,7 @@ static int __process_static_request(Http_Server *server, Request *r, Response *r
                 dbg_str(NET_VIP, "Calling range handler for file: %s", filename);
                 return handler->callback(r, resp, handler->opaque);
             } else {
-                resp->set_status_code(resp, 501);
                 dbg_str(NET_WARN, "Range handler not found, falling back to normal file transfer");
-                THROW(-1);
             }
         }
 
@@ -580,6 +578,11 @@ static int __start(Http_Server *http_server)
     s = (Server *)server(allocator, SERVER_TYPE_INET_TCP,
                          STR2A(http_server->host), STR2A(http_server->service),
                          __http_work_callback, http_server);
+    if (s == NULL) {
+        dbg_str(DBG_ERROR, "http server start failed, host:%s, service:%s",
+                STR2A(http_server->host), STR2A(http_server->service));
+        return -1;
+    }
     http_server->s = s;
 
     return 1;

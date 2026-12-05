@@ -1,6 +1,9 @@
 #include <unistd.h>
 #include <string.h>
 #include <ctype.h>
+#if (defined(WINDOWS_USER_MODE))
+#include <process.h>
+#endif
 #include <libobject/core/io/file_system_api.h>
 
 /* windows native env has no HOME variable, use libobject fs_gethome
@@ -14,6 +17,88 @@ static char *__test_home(void)
     }
 
     return home;
+}
+
+/* 每次运行使用和进程相关的端口，避免父/子进程或上一次残留的 httpd 抢占固定端口 */
+static int __test_http_port(int base)
+{
+#if (defined(WINDOWS_USER_MODE))
+    return base + (int)(_getpid() % 100) * 10;
+#else
+    return base + (int)(getpid() % 100) * 10;
+#endif
+}
+
+/* 当前测试进程实际使用的 sysroot：docker 是 linux-docker，原生是 linux */
+static const char *__test_sysroot(void)
+{
+    static char root[256];
+    static int inited = 0;
+    const char *cands[] = {
+        "./sysroot/linux-docker/x86_64",
+        "./sysroot/linux/x86_64",
+        "./sysroot/linux/aarch64",
+        "./sysroot/mac",
+        NULL
+    };
+    int i;
+
+    if (!inited) {
+        root[0] = 0;
+        for (i = 0; cands[i] != NULL; i++) {
+            if (access(cands[i], F_OK) == 0) {
+                snprintf(root, sizeof(root), "%s", cands[i]);
+                break;
+            }
+        }
+        if (root[0] == 0) {
+            snprintf(root, sizeof(root), "%s", cands[0]);
+        }
+        inited = 1;
+    }
+
+    return root;
+}
+
+/* 按当前 sysroot 生成 plugin 配置，避免写死 sysroot/linux/x86_64 */
+static int __test_write_plugin_json(void)
+{
+#if (defined(MAC_USER_MODE))
+    const char *suffix = ".dylib";
+#else
+    const char *suffix = ".so";
+#endif
+    char home[256] = {0};
+    char dir[512] = {0};
+    char path[512] = {0};
+    char cmd[600] = {0};
+    const char *root = __test_sysroot();
+    FILE *fp;
+
+    fs_gethome(home, sizeof(home));
+    snprintf(dir, sizeof(dir), "%s/.xtools/httpd/plugins", home);
+    snprintf(cmd, sizeof(cmd), "mkdir -p %s", dir);
+    system(cmd);
+
+    snprintf(path, sizeof(path), "%s/http_plugin.json", dir);
+    fp = fopen(path, "w");
+    if (fp == NULL) {
+        return -1;
+    }
+
+    fprintf(fp,
+        "[{\n"
+        "  \"class_name\": \"Http_Plugin_Test\",\n"
+        "  \"path\": \"%s/lib/libobject-http-plugin-test%s\",\n"
+        "  \"config\": {\"Command\": {\"name\": \"http-plugin-test\"}}\n"
+        "}, {\n"
+        "  \"class_name\": \"Http_Plugin_Range\",\n"
+        "  \"path\": \"%s/lib/libobject-http-plugin-range%s\",\n"
+        "  \"config\": {\"Command\": {\"name\": \"http_plugin_range\"}}\n"
+        "}]\n", root, suffix, root, suffix);
+    fclose(fp);
+
+    return 0;
 }
 
 #include <libobject/core/utils/dbg/debug.h>
@@ -80,9 +165,9 @@ static int __test_curl_status_code(char *curl_args, char *code_out, int code_siz
     FILE *fp;
 
 #if (defined(WINDOWS_USER_MODE))
-    snprintf(cmd, sizeof(cmd), "curl -s -o NUL -w %%{http_code} %s", curl_args);
+    snprintf(cmd, sizeof(cmd), "curl -s --connect-timeout 2 --max-time 15 -o NUL -w %%{http_code} %s", curl_args);
 #else
-    snprintf(cmd, sizeof(cmd), "curl -s -o /dev/null -w '%%{http_code}' %s", curl_args);
+    snprintf(cmd, sizeof(cmd), "curl -s --connect-timeout 2 --max-time 15 -o /dev/null -w '%%{http_code}' %s", curl_args);
 #endif
     fp = popen(cmd, "r");
     if (fp == NULL) {
@@ -99,17 +184,18 @@ static int __test_curl_status_code(char *curl_args, char *code_out, int code_siz
 static int test_http_builtin_api()
 {
     allocator_t *allocator = allocator_get_default_instance();
-    Command *command, *curl;
-    Http_Client *client;
-    Response *resp;
-    /* NOTE: 每个用例用不同的端口: 同一个进程里前一个 httpd 还在跑,
-     * 端口被占着的话后一个 httpd bind 失败, 会留下半初始化的 worker */
-    /* builtin_api 用 7081: 8081 被 WSL2 里的常驻 httpd(tangerine.service)
-     * 经 localhost 转发占用, bind 会报 WSAEACCES, 而 curl 会被转发到那里,
-     * 测试会假绿; 所有 http 测试端口统一用 708x 段 */
-    char *argv[4] = {"httpd", "--no-loop", "--service", "7081"};
-    char *curl_argv[4] = {"curl", "-X", "GET", "http://127.0.0.1:7081/api/hello_world"};
-    int ret, count = 0;
+    Command *command = NULL, *curl = NULL;
+    Http_Client *client = NULL;
+    Response *resp = NULL;
+    int port = __test_http_port(7081);
+    char service[16] = {0};
+    char url[128] = {0};
+    char *argv[4] = {"httpd", "--no-loop", "--service", service};
+    char *curl_argv[4] = {"curl", "-X", "GET", url};
+    int ret = 0, count = 0;
+
+    snprintf(service, sizeof(service), "%d", port);
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/api/hello_world", port);
     
     TRY {
         command = object_new(allocator, "Httpd_Command", NULL);
@@ -144,19 +230,21 @@ REGISTER_TEST_FUNC(test_http_builtin_api);
 static int test_http_plugin_test_api()
 {
     allocator_t *allocator = allocator_get_default_instance();
-    Command *command, *curl;
-    Http_Client *client;
-    Response *resp;
-    char *argv[4] = {"httpd", "--no-loop", "--service", "7082"};
-    char *curl_argv[4] = {"curl", "-X", "GET", "http://127.0.0.1:7082/api/http_plugin_test"};
-    int ret, count = 0;
-    char path[128] = {0};
+    Command *command = NULL, *curl = NULL;
+    Http_Client *client = NULL;
+    Response *resp = NULL;
+    int port = __test_http_port(7082);
+    char service[16] = {0};
+    char url[128] = {0};
+    char *argv[4] = {"httpd", "--no-loop", "--service", service};
+    char *curl_argv[4] = {"curl", "-X", "GET", url};
+    int ret = 0, count = 0;
+
+    snprintf(service, sizeof(service), "%d", port);
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/api/http_plugin_test", port);
     
     TRY {
-        snprintf(path, 128, "%s/%s/http_plugin.json", "~/.xtools", "httpd/plugins");
-        if (fs_is_exist(path) != 1) {
-            system("cp ./doc/net/http/http_plugin.json ~/.xtools/httpd/plugins/http_plugin.json");
-        }
+        EXEC(__test_write_plugin_json());
         command = object_new(allocator, "Httpd_Command", NULL);
         command->set_args(command, 4, (char **)argv);
         command->parse_args(command);
@@ -190,12 +278,12 @@ REGISTER_TEST_FUNC(test_http_plugin_test_api);
 static int test_http_wget()
 {
     allocator_t *allocator = allocator_get_default_instance();
-    Command *command, *curl;
-    Wget_Command *wget_command;
-    Http_Client *client;
-    Response *resp;
+    Command *command = NULL, *curl = NULL;
+    Wget_Command *wget_command = NULL;
+    Http_Client *client = NULL;
+    Response *resp = NULL;
     char *wget_argv[2] = {"wget", "http://mirrors.hust.edu.cn/gnu/hello/hello-1.3.tar.gz"};
-    int ret, count = 0;
+    int ret = 0, count = 0;
     
     TRY {
         command = object_new(allocator, "Wget_Command", NULL);
@@ -220,21 +308,31 @@ REGISTER_TEST_FUNC(test_http_wget);
 static int test_http_range_request()
 {
     allocator_t *allocator = allocator_get_default_instance();
-    Command *httpd;
-    int ret, i, status;
+    Command *httpd = NULL;
+    int ret = 0, i, status;
+    int port;
     char path[512] = {0};
     char cmd[512];
     char webroot_path[256];
+    char home[256] = {0};
+    char service[16] = {0};
+    char url[128] = {0};
     char http_code[10] = {0};
     char range_http_code[10] = {0};
     char content_range[128] = {0};
-    char *httpd_argv[4] = {"httpd", "--no-loop", "--service", "7083"};
+    char *httpd_argv[4];
     FILE *test_file = NULL, *fp = NULL;
-    
+
+    port = __test_http_port(7083);
+    snprintf(service, sizeof(service), "%d", port);
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/test_range.mp4", port);
+    httpd_argv[0] = "httpd";
+    httpd_argv[1] = "--no-loop";
+    httpd_argv[2] = "--service";
+    httpd_argv[3] = service;
+
     TRY {
         //确保webroot目录存在
-        char home[256] = {0};
-
         fs_gethome(home, sizeof(home));
         snprintf(webroot_path, sizeof(webroot_path), "%s/.xtools/httpd/webroot", home);
         dbg_str(DBG_VIP, "2webroot path:%s", webroot_path);
@@ -253,15 +351,12 @@ static int test_http_range_request()
         test_file = NULL;
         dbg_str(DBG_VIP, "Created test MP4 file at: %s", path);
         
-        // 确保插件配置文件存在
-        snprintf(path, sizeof(path), "%s/%s/http_plugin.json", "~/.xtools", "httpd/plugins");
-        if (fs_is_exist(path) != 1) {
-            system("mkdir -p ~/.xtools/httpd/plugins");
-            system("cp ./doc/net/http/http_plugin.json ~/.xtools/httpd/plugins/http_plugin.json");
-        }
+        // 确保插件配置文件存在（按当前 sysroot 生成，兼容 docker）
+        EXEC(__test_write_plugin_json());
         
         // 启动HTTP服务器
         httpd = object_new(allocator, "Httpd_Command", NULL);
+        THROW_IF(httpd == NULL, -1);
         httpd->set_args(httpd, 4, (char **)httpd_argv);
         httpd->parse_args(httpd);
         EXEC(httpd->run_option_actions(httpd));
@@ -272,12 +367,16 @@ static int test_http_range_request()
         // 使用系统curl测试Range请求
         dbg_str(DBG_VIP, "Testing Range request...");
         // 使用-i选项获取响应头，使用-w获取状态码
-        snprintf(cmd, sizeof(cmd), "curl -s -i -H 'Range: bytes=0-499' -o /dev/null -w '%%{http_code}' http://127.0.0.1:7083/test_range.mp4");
+        snprintf(cmd, sizeof(cmd), "curl -s -i --connect-timeout 2 --max-time 10 -H 'Range: bytes=0-499' -o /dev/null -w '%%{http_code}' %s", url);
         fp = popen(cmd, "r");
         THROW_IF(fp == NULL, -1);
         
         // 读取状态码
-        fgets(range_http_code, sizeof(range_http_code), fp);
+        if (fgets(range_http_code, sizeof(range_http_code), fp) == NULL) {
+            pclose(fp);
+            fp = NULL;
+            THROW(-1);
+        }
         pclose(fp);
         fp = NULL;
         
@@ -295,7 +394,7 @@ static int test_http_range_request()
             dbg_str(DBG_VIP, "MP4 Range request handled correctly (206 Partial Content)");
             
             // 可选：验证Content-Range头
-            snprintf(cmd, sizeof(cmd), "curl -s -I -H 'Range: bytes=0-499' http://127.0.0.1:7083/test_range.mp4 | grep -i 'Content-Range:'");
+            snprintf(cmd, sizeof(cmd), "curl -s -I --connect-timeout 2 --max-time 10 -H 'Range: bytes=0-499' %s | grep -i 'Content-Range:'", url);
             fp = popen(cmd, "r");
             if (fp != NULL) {
                 if (fgets(content_range, sizeof(content_range), fp) != NULL) {
@@ -330,15 +429,22 @@ REGISTER_TEST_FUNC(test_http_range_request);
 static int test_http_upload()
 {
     allocator_t *allocator = allocator_get_default_instance();
-    Command *command;
-    int ret;
+    Command *command = NULL;
+    int ret = 0;
+    int port = __test_http_port(7084);
     char cmd[512];
+    char service[16] = {0};
+    char curl_args[256] = {0};
     char http_code[10] = {0};
     char original_md5[33] = {0};
     char uploaded_md5[33] = {0};
     char uploaded_path[256] = {0};
     FILE *fp = NULL;
-    char *argv[4] = {"httpd", "--no-loop", "--service", "7084"};
+    char *argv[4] = {"httpd", "--no-loop", "--service", service};
+
+    snprintf(service, sizeof(service), "%d", port);
+    snprintf(curl_args, sizeof(curl_args),
+             "-F \"filename=@./res/lamp.jpg\" -X POST http://127.0.0.1:%d/api/upload", port);
     
     TRY {
         // 启动HTTP服务器
@@ -352,7 +458,7 @@ static int test_http_upload()
         
         // 使用系统curl测试上传
         // 使用-F进行multipart/form-data上传，-k忽略SSL（虽然不需要），-w获取状态码
-        EXEC(__test_curl_status_code("-F \"filename=@./res/lamp.jpg\" -X POST http://127.0.0.1:7084/api/upload", http_code, sizeof(http_code)));
+        EXEC(__test_curl_status_code(curl_args, http_code, sizeof(http_code)));
         
         dbg_str(DBG_INFO, "Upload HTTP status code: %s", http_code);
         THROW_IF(atoi(http_code) != 200, -1);
@@ -402,15 +508,22 @@ REGISTER_TEST_FUNC(test_http_upload);
 static int test_http_upload_to_path()
 {
     allocator_t *allocator = allocator_get_default_instance();
-    Command *command;
-    int ret;
+    Command *command = NULL;
+    int ret = 0;
+    int port = __test_http_port(7085);
     char cmd[512];
+    char service[16] = {0};
+    char curl_args[256] = {0};
     char http_code[10] = {0};
     char original_md5[33] = {0};
     char uploaded_md5[33] = {0};
     char uploaded_path[256] = {0};
     FILE *fp = NULL;
-    char *argv[4] = {"httpd", "--no-loop", "--service", "7085"};
+    char *argv[4] = {"httpd", "--no-loop", "--service", service};
+
+    snprintf(service, sizeof(service), "%d", port);
+    snprintf(curl_args, sizeof(curl_args),
+             "-F \"file=@./res/lamp.jpg\" -X POST http://127.0.0.1:%d/api/upload/alan/res/", port);
     
     TRY {
         // 启动HTTP服务器
@@ -424,7 +537,7 @@ static int test_http_upload_to_path()
         
         // 使用系统curl测试上传到指定路径
         // 使用-F进行multipart/form-data上传，-w获取状态码
-        EXEC(__test_curl_status_code("-F \"file=@./res/lamp.jpg\" -X POST http://127.0.0.1:7085/api/upload/alan/res/", http_code, sizeof(http_code)));
+        EXEC(__test_curl_status_code(curl_args, http_code, sizeof(http_code)));
         
         dbg_str(DBG_INFO, "Upload to path HTTP status code: %s", http_code);
         THROW_IF(atoi(http_code) != 200, -1);

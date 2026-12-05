@@ -104,7 +104,7 @@ static int __run_command(Httpd_Command *command)
     Command *c = (Command *)command;
     char path[128] = {0};
     Application *app;
-    int ret;
+    int ret = 0;
 
     TRY {
         app = get_global_application();
@@ -126,7 +126,7 @@ static int __run_command(Httpd_Command *command)
         if (server->service == NULL) {
             server->set(server, "service", "8081");
         }
-        server->start(server);
+        EXEC(server->start(server));
 
         if (command->loop_flag == 1) {
             event_base = event_base_get_default_instance();
