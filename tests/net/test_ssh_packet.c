@@ -6,6 +6,7 @@
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/mockery/mockery.h>
 #include <libobject/net/ssh/ssh_packet.h>
+#include "../test_log.h"
 
 static int packet_roundtrip(int body_len)
 {
@@ -68,6 +69,7 @@ static int test_ssh_packet_negative(TEST_ENTRY *entry, void *argc, void *argv)
     int out_len = 0, consumed = 0, body_out_len = 0;
     int ret;
 
+    test_log_expect_errors();
     TRY {
         EXEC(ssh_packet_encode(out, sizeof(out), &out_len, 20, body, 8));
 
@@ -90,6 +92,7 @@ static int test_ssh_packet_negative(TEST_ENTRY *entry, void *argc, void *argv)
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "packet negative case failed");
     }
+    test_log_restore();
 
     return ret;
 }

@@ -9,6 +9,7 @@
 #include <libobject/net/ssh/ssh_wire.h>
 #include <libobject/crypto/Sign.h>
 #include <libobject/encoding/hex.h>
+#include "../test_log.h"
 
 #define RSA_N_HEX \
     "80c6aa0854594d1f4308041054365eef9acbc08852eb9744431079701776c3561" \
@@ -89,6 +90,7 @@ static int test_ssh_hostkey_ed25519(TEST_ENTRY *entry, void *argc, void *argv)
     int k_s_len = 0, sig_blob_len = 0, sig_len = 0;
     int i, ret = 0;
 
+    test_log_expect_errors();
     TRY {
         THROW_IF(hex_decode(ED_SEED_HEX, seed, sizeof(seed)) != 32, -1);
         THROW_IF(hex_decode(ED_PUB_HEX, pub, sizeof(pub)) != 32, -1);
@@ -146,6 +148,7 @@ static int test_ssh_hostkey_ed25519(TEST_ENTRY *entry, void *argc, void *argv)
     } FINALLY {
         object_destroy(sign);
     }
+    test_log_restore();
 
     return ret;
 }
@@ -224,12 +227,14 @@ static int test_ssh_hostkey_rsa(TEST_ENTRY *entry, void *argc, void *argv)
 {
     int ret = 0;
 
+    test_log_expect_errors();
     TRY {
         EXEC(hostkey_rsa_sign_and_verify("rsa-sha256", "rsa-sha2-256"));
         EXEC(hostkey_rsa_sign_and_verify("rsa-sha512", "rsa-sha2-512"));
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh hostkey rsa failed");
     }
+    test_log_restore();
 
     return ret;
 }
@@ -242,6 +247,7 @@ static int test_ssh_hostkey_negative(TEST_ENTRY *entry, void *argc, void *argv)
     int k_s_len = 0, sig_blob_len = 0;
     int i, ret = 0;
 
+    test_log_expect_errors();
     TRY {
         THROW_IF(hex_decode(ED_PUB_HEX, pub, sizeof(pub)) != 32, -1);
         for (i = 0; i < 32; i++) {
@@ -305,6 +311,7 @@ static int test_ssh_hostkey_negative(TEST_ENTRY *entry, void *argc, void *argv)
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh hostkey negative case failed");
     }
+    test_log_restore();
 
     return ret;
 }

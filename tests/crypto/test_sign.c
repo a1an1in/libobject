@@ -9,6 +9,7 @@
 #include <libobject/crypto/rsa_pkcs1.h>
 #include <libobject/crypto/ed25519.h>
 #include <libobject/encoding/hex.h>
+#include "../test_log.h"
 
 #define RSA_N_HEX \
     "80c6aa0854594d1f4308041054365eef9acbc08852eb9744431079701776c3561" \
@@ -36,6 +37,7 @@ static int test_sign_dispatch(TEST_ENTRY *entry, void *argc, void *argv)
     Sign *sign = NULL;
     int ret;
 
+    test_log_expect_errors();
     TRY {
         sign = object_new(allocator, "Sign", NULL);
         THROW_IF(sign == NULL, -1);
@@ -55,6 +57,7 @@ static int test_sign_dispatch(TEST_ENTRY *entry, void *argc, void *argv)
     } FINALLY {
         object_destroy(sign);
     }
+    test_log_restore();
 
     return ret;
 }
@@ -120,6 +123,7 @@ static int test_sign_ed25519(TEST_ENTRY *entry, void *argc, void *argv)
     Sign *sign = NULL;
     int sig_len, ret;
 
+    test_log_expect_errors();
     TRY {
         THROW_IF(hex_decode("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
                            seed, 32) != 32, -1);
@@ -161,6 +165,7 @@ static int test_sign_ed25519(TEST_ENTRY *entry, void *argc, void *argv)
     } FINALLY {
         object_destroy(sign);
     }
+    test_log_restore();
 
     return ret;
 }

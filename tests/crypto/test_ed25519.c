@@ -7,6 +7,7 @@
 #include <libobject/mockery/mockery.h>
 #include <libobject/crypto/ed25519.h>
 #include <libobject/encoding/hex.h>
+#include "../test_log.h"
 
 typedef struct {
     const char *seed;
@@ -124,6 +125,7 @@ static int test_ed25519_negative(TEST_ENTRY *entry, void *argc, void *argv)
     int msg_len;
     int ret;
 
+    test_log_expect_errors();
     TRY {
         THROW_IF(hex_decode(g_cases[1].seed, seed, 32) != 32, -1);
         THROW_IF(hex_decode(g_cases[1].pub, pub, 32) != 32, -1);
@@ -160,6 +162,8 @@ static int test_ed25519_negative(TEST_ENTRY *entry, void *argc, void *argv)
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ed25519 negative case failed");
     }
+
+    test_log_restore();
 
     return ret;
 }

@@ -7,6 +7,7 @@
 #include <libobject/mockery/mockery.h>
 #include <libobject/core/utils/bn/big_number.h>
 #include <libobject/encoding/hex.h>
+#include "../test_log.h"
 
 static int __check_mod(const char *a_hex, const char *mod_hex, const char *expect_hex)
 {
@@ -96,6 +97,7 @@ static int test_bn_mod_invalid(TEST_ENTRY *entry, void *argc, void *argv)
     int out_len = 0;
     int ret;
 
+    test_log_expect_errors();
     TRY {
         /* 模数为 0 */
         THROW_IF(bn_mod(out, sizeof(out), &out_len, a, 4, zero, 4) > 0, -1);
@@ -104,6 +106,7 @@ static int test_bn_mod_invalid(TEST_ENTRY *entry, void *argc, void *argv)
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "bn_mod invalid-input check failed");
     }
+    test_log_restore();
 
     return ret;
 }

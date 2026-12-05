@@ -7,6 +7,7 @@
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/mockery/mockery.h>
 #include <libobject/crypto/AkcipherRsa.h>
+#include "../test_log.h"
 
 #define RSA_TEST_BITS 1024
 
@@ -22,6 +23,7 @@ static int test_akcipher_rsa(TEST_ENTRY *entry, void *argc, void *argv)
     void *key = NULL;
     int ret = 0;
 
+    test_log_expect_errors();
     TRY {
         cipher = object_new(allocator, "AkcipherRsa", NULL);
         THROW_IF(cipher == NULL, -1);
@@ -98,6 +100,7 @@ static int test_akcipher_rsa(TEST_ENTRY *entry, void *argc, void *argv)
     } FINALLY {
         object_destroy(cipher);
     }
+    test_log_restore();
 
     return ret;
 }

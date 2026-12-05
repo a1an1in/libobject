@@ -6,6 +6,7 @@
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/mockery/mockery.h>
 #include <libobject/net/ssh/ssh_kex.h>
+#include "../test_log.h"
 
 static int kexinit_fill(ssh_kexinit_t *k)
 {
@@ -74,6 +75,7 @@ static int test_ssh_kexinit_negative(TEST_ENTRY *entry, void *argc, void *argv)
     int buf_len = 0;
     int ret;
 
+    test_log_expect_errors();
     TRY {
         kexinit_fill(&in);
 
@@ -104,6 +106,7 @@ static int test_ssh_kexinit_negative(TEST_ENTRY *entry, void *argc, void *argv)
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "kexinit negative case failed");
     }
+    test_log_restore();
 
     return ret;
 }

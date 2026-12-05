@@ -6,6 +6,7 @@
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/mockery/mockery.h>
 #include <libobject/core/utils/bn/big_number.h>
+#include "../test_log.h"
 
 /* ---------------- 64-bit 确定性 Miller-Rabin（测试侧独立实现） ---------------- */
 
@@ -171,6 +172,7 @@ static int test_bn_prime_invalid(TEST_ENTRY *entry, void *argc, void *argv)
     int p_len = 0;
     int ret;
 
+    test_log_expect_errors();
     TRY {
         /* bits 太小 */
         THROW_IF(bn_prime(p, sizeof(p), &p_len, 8) > 0, -1);
@@ -181,6 +183,7 @@ static int test_bn_prime_invalid(TEST_ENTRY *entry, void *argc, void *argv)
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "bn_prime invalid-input check failed");
     }
+    test_log_restore();
 
     return ret;
 }

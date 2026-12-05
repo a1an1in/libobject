@@ -7,6 +7,7 @@
 #include <libobject/mockery/mockery.h>
 #include <libobject/crypto/Sign.h>
 #include <libobject/encoding/hex.h>
+#include "../test_log.h"
 
 #define DSA_P_HEX \
     "824fe1ef72dd6f88b45a62ac0a8426aeef57d666ce712aab0d38b5d48748dfc2a" \
@@ -45,6 +46,7 @@ static int test_sign_dsa(TEST_ENTRY *entry, void *argc, void *argv)
     int sig_len = sizeof(sig);
     int ret = 0;
 
+    test_log_expect_errors();
     TRY {
         THROW_IF(hex_decode(DSA_P_HEX, p, sizeof(p)) != 128, -1);
         THROW_IF(hex_decode(DSA_Q_HEX, q, sizeof(q)) != DSA_Q_LEN, -1);
@@ -101,6 +103,7 @@ static int test_sign_dsa(TEST_ENTRY *entry, void *argc, void *argv)
     } FINALLY {
         object_destroy(sign);
     }
+    test_log_restore();
 
     return ret;
 }
@@ -121,6 +124,7 @@ static int test_sign_dsa_openssl_vector(TEST_ENTRY *entry, void *argc, void *arg
     int sig_len = DSA_Q_LEN * 2;
     int ret = 0;
 
+    test_log_expect_errors();
     TRY {
         THROW_IF(hex_decode(DSA_P_HEX, p, sizeof(p)) != 128, -1);
         THROW_IF(hex_decode(DSA_Q_HEX, q, sizeof(q)) != DSA_Q_LEN, -1);
@@ -155,6 +159,7 @@ static int test_sign_dsa_openssl_vector(TEST_ENTRY *entry, void *argc, void *arg
     } FINALLY {
         object_destroy(sign);
     }
+    test_log_restore();
 
     return ret;
 }

@@ -8,6 +8,7 @@
 #include <libobject/mockery/mockery.h>
 #include <libobject/net/ssh/ssh_keyfile.h>
 #include <libobject/crypto/ed25519.h>
+#include "../test_log.h"
 
 static const char *g_pem =
     "-----BEGIN OPENSSH PRIVATE KEY-----\n"
@@ -70,6 +71,7 @@ static int test_ssh_keyfile_negative(TEST_ENTRY *entry, void *argc, void *argv)
     ssh_private_key_t key;
     int ret = 0;
 
+    test_log_expect_errors();
     TRY {
         /* 不存在的文件 */
         THROW_IF(ssh_keyfile_load("no-such-key-file", &key) > 0, -1);
@@ -92,6 +94,7 @@ static int test_ssh_keyfile_negative(TEST_ENTRY *entry, void *argc, void *argv)
     }
 
     remove(KEYFILE_TMP);
+    test_log_restore();
 
     return ret;
 }

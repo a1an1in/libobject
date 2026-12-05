@@ -7,6 +7,7 @@
 #include <libobject/mockery/mockery.h>
 #include <libobject/net/ssh/ssh_banner.h>
 #include <libobject/net/ssh/ssh_kex.h>
+#include "../test_log.h"
 
 static int test_ssh_banner(TEST_ENTRY *entry, void *argc, void *argv)
 {
@@ -67,6 +68,7 @@ static int test_ssh_kex_negotiate(TEST_ENTRY *entry, void *argc, void *argv)
     ssh_kex_negotiated_t n;
     int ret = 0;
 
+    test_log_expect_errors();
     TRY {
         /* 两边顺序不同：按客户端顺序选择 */
         kex_session_fill_kexinit(&c,
@@ -95,6 +97,7 @@ static int test_ssh_kex_negotiate(TEST_ENTRY *entry, void *argc, void *argv)
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh kex negotiate failed");
     }
+    test_log_restore();
 
     return ret;
 }
@@ -108,6 +111,7 @@ static int test_ssh_ecdh_payload(TEST_ENTRY *entry, void *argc, void *argv)
     int buf_len = 0, k_s_out_len = 0, sig_out_len = 0;
     int i, ret = 0;
 
+    test_log_expect_errors();
     TRY {
         for (i = 0; i < 32; i++) {
             q_c[i] = (uint8_t)i;
@@ -146,6 +150,7 @@ static int test_ssh_ecdh_payload(TEST_ENTRY *entry, void *argc, void *argv)
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "ssh ecdh payload failed");
     }
+    test_log_restore();
 
     return ret;
 }

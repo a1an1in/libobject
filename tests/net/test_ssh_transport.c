@@ -18,6 +18,7 @@
 #include <libobject/net/ssh/ssh_kex.h>
 #include <libobject/crypto/Sign.h>
 #include <libobject/encoding/hex.h>
+#include "../test_log.h"
 
 #define FS_BUF 16384
 #define FS_SERVER_VERSION "SSH-2.0-OpenSSH_9.6"
@@ -507,6 +508,7 @@ static int test_ssh_transport_negative(TEST_ENTRY *entry, void *argc, void *argv
     ssh_transport_t t;
     int ret = 0;
 
+    test_log_expect_errors();
     TRY {
         /* 1. 签名被篡改：协议验签必须失败 */
         s = calloc(1, sizeof(*s));
@@ -532,6 +534,7 @@ static int test_ssh_transport_negative(TEST_ENTRY *entry, void *argc, void *argv
     }
 
     free(s);
+    test_log_restore();
 
     return ret;
 }
@@ -598,6 +601,7 @@ static int test_ssh_transport_encrypted(TEST_ENTRY *entry, void *argc, void *arg
     int body_len;
     int i, ret = 0;
 
+    test_log_expect_errors();
     TRY {
         s = calloc(1, sizeof(*s));
         THROW_IF(s == NULL, -1);
@@ -681,6 +685,7 @@ static int test_ssh_transport_encrypted(TEST_ENTRY *entry, void *argc, void *arg
     }
 
     free(s);
+    test_log_restore();
 
     return ret;
 }

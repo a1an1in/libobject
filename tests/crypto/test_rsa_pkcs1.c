@@ -7,6 +7,7 @@
 #include <libobject/mockery/mockery.h>
 #include <libobject/crypto/rsa_pkcs1.h>
 #include <libobject/encoding/hex.h>
+#include "../test_log.h"
 
 #define RSA_N_HEX \
     "80c6aa0854594d1f4308041054365eef9acbc08852eb9744431079701776c3561" \
@@ -101,6 +102,7 @@ static int test_rsa_pkcs1_negative(TEST_ENTRY *entry, void *argc, void *argv)
     uint8_t n[128], sig[128], bad[128];
     int ret;
 
+    test_log_expect_errors();
     TRY {
         THROW_IF(hex_decode(RSA_N_HEX, n, sizeof(n)) != 128, -1);
         THROW_IF(hex_decode(SIG256_HEX, sig, sizeof(sig)) != 128, -1);
@@ -129,6 +131,7 @@ static int test_rsa_pkcs1_negative(TEST_ENTRY *entry, void *argc, void *argv)
     } CATCH (ret) {
         dbg_str(DBG_ERROR, "rsa negative case failed");
     }
+    test_log_restore();
 
     return ret;
 }
