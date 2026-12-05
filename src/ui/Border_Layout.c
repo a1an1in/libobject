@@ -649,7 +649,7 @@ void *new_border_layout(allocator_t *allocator, int x, int y, int width, int hei
     cfg_config_num(c, "/Subject", "y", y);
     cfg_config_num(c, "/Subject", "width", width);
     cfg_config_num(c, "/Subject", "height", height);
-    cfg_config_str(c, "/Component/name", "name", name) ;
+    cfg_config_str(c, "/Component", "name", name) ;
     cfg_config_num(c, "/Border_Layout", "hgap", hgap);
     cfg_config_num(c, "/Border_Layout", "vgap", vgap);
 

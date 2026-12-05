@@ -3,6 +3,10 @@ macro (set_cmake_evironment_variable)
     SET (EXECUTABLE_OUTPUT_PATH ${CMAKE_INSTALL_PREFIX}/bin)
     SET (LIBRARY_OUTPUT_PATH ${CMAKE_INSTALL_PREFIX}/lib)
 
+    IF (NOT DEFINED MODULE_UI)
+        SET (MODULE_UI "on")
+    ENDIF ()
+
     # UI 依赖的 SDL2/SDL2_ttf 随仓库提供，避免依赖系统安装。
     SET (SDL2_ROOT "${PROJECT_SOURCE_DIR}/3rd/SDL2/x86_64-w64-mingw32")
     IF (EXISTS "${SDL2_ROOT}/include/SDL2/SDL.h")
@@ -32,6 +36,15 @@ macro (set_cmake_evironment_variable)
             object-encoding
             object-argument
             object-core
+        )
+
+    # 把 UI 静态库也链进 xtools，这样可以直接用
+    # xtools mockery button / label / sdl_window 等方式跑 demo。
+    IF (MODULE_UI AND SDL2_AVAILABLE)
+        SET (ExternalLibs ${ExternalLibs} object-ui)
+    ENDIF ()
+
+    SET (ExternalLibs ${ExternalLibs}
         -Wl,--no-whole-archive
         ws2_32
         wsock32
@@ -51,6 +64,10 @@ macro (set_cmake_evironment_variable)
         bz2
         lzma
         )
+
+    IF (MODULE_UI AND SDL2_AVAILABLE)
+        SET (ExternalLibs ${ExternalLibs} SDL2_ttf SDL2)
+    ENDIF ()
 endmacro()
 
 macro (display_windows_platform_configs)

@@ -134,8 +134,6 @@ int sdl_character()
     r->write_character(r, 10, 0, c3);
 
     r->present(r);
-
-    pause();
     r->unload_character(r, c1);
     r->unload_character(r, c2);
     r->unload_character(r, c3);

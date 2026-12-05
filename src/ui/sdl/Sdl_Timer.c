@@ -101,18 +101,15 @@ static int __reuse(__Timer *timer)
 
     st->timer_id = SDL_AddTimer(st->interval, st->callback, st);
 }
-static class_info_entry_t sdl_timer_class_info[] = {
-    [0 ] = {ENTRY_TYPE_OBJ, "__Timer", "timer", NULL, sizeof(void *)}, 
-    [1 ] = {ENTRY_TYPE_FUNC_POINTER, "", "set", __set, sizeof(void *)}, 
-    [2 ] = {ENTRY_TYPE_FUNC_POINTER, "", "get", __get, sizeof(void *)}, 
-    [3 ] = {ENTRY_TYPE_FUNC_POINTER, "", "construct", __construct, sizeof(void *)}, 
-    [4 ] = {ENTRY_TYPE_FUNC_POINTER, "", "deconstruct", __deconstrcut, sizeof(void *)}, 
-    [5 ] = {ENTRY_TYPE_FUNC_POINTER, "", "set_timer", __set_timer, sizeof(void *)}, 
-    [6 ] = {ENTRY_TYPE_FUNC_POINTER, "", "reuse", __reuse, sizeof(void *)}, 
-    [7 ] = {ENTRY_TYPE_END}, 
-
-};
-REGISTER_CLASS(Sdl_Timer, sdl_timer_class_info);
+DEFINE_CLASS(
+    EXTENDS(Sdl_Timer, __Timer),
+    Class_NFunc_Entry(construct, __construct),
+    Class_NFunc_Entry(deconstruct, __deconstrcut),
+    Class_VFunc_Entry(set, __set),
+    Class_VFunc_Entry(get, __get),
+    Class_VFunc_Entry(set_timer, __set_timer),
+    Class_VFunc_Entry(reuse, __reuse)
+);
 
 static uint32_t test_sdl_timer_callback(uint32_t interval, void* param )
 {
@@ -134,7 +131,7 @@ void test_obj_sdl_timer()
     }
     timer = OBJECT_NEW(allocator, Sdl_Timer, "");
     timer->set_timer(timer, 3 * 1000, test_sdl_timer_callback);
-    pause();
+    SDL_Delay(5000);
 }
 
 

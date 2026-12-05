@@ -68,8 +68,7 @@ static void draw_subcomponent_foreach_cb(void *key, void *element, void *arg)
     uint8_t *addr;
     Render *r = (Render *)arg;
 
-    addr      = (uint8_t *)element;
-    component = (Component *)buffer_to_addr(addr);
+    component = (Component *)element;
 
     if (component->draw) component->draw(component, r);
 }

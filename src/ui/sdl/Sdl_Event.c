@@ -535,17 +535,14 @@ static int __poll_event(__Event *event, void *window)
 }
 #endif
 
-static class_info_entry_t sdl_event_class_info[] = {
-    [0 ] = {ENTRY_TYPE_OBJ, "__Event", "event", NULL, sizeof(void *)}, 
-    [1 ] = {ENTRY_TYPE_FUNC_POINTER, "", "set", __set, sizeof(void *)}, 
-    [2 ] = {ENTRY_TYPE_FUNC_POINTER, "", "get", __get, sizeof(void *)}, 
-    [3 ] = {ENTRY_TYPE_FUNC_POINTER, "", "construct", __construct, sizeof(void *)}, 
-    [4 ] = {ENTRY_TYPE_FUNC_POINTER, "", "deconstruct", __deconstrcut, sizeof(void *)}, 
-    [5 ] = {ENTRY_TYPE_FUNC_POINTER, "", "poll_event", __poll_event, sizeof(void *)}, 
-    [6 ] = {ENTRY_TYPE_END}, 
-
-};
-REGISTER_CLASS(Sdl_Event, sdl_event_class_info);
+DEFINE_CLASS(
+    EXTENDS(Sdl_Event, __Event),
+    Class_NFunc_Entry(construct, __construct),
+    Class_NFunc_Entry(deconstruct, __deconstrcut),
+    Class_VFunc_Entry(set, __set),
+    Class_VFunc_Entry(get, __get),
+    Class_VFunc_Entry(poll_event, __poll_event)
+);
 
 int sdl_event()
 {

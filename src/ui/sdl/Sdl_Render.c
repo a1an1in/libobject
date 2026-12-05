@@ -409,42 +409,33 @@ static int __destroy_texture(Sdl_Render *render, void *texture)
 }
 
 
-static class_info_entry_t sdl_grath_class_info[] = {
-    [0 ] = {ENTRY_TYPE_OBJ, "Render", "render", NULL, sizeof(void *)}, 
-    [1 ] = {ENTRY_TYPE_FUNC_POINTER, "", "set", __set, sizeof(void *)}, 
-    [2 ] = {ENTRY_TYPE_FUNC_POINTER, "", "get", __get, sizeof(void *)}, 
-    [3 ] = {ENTRY_TYPE_FUNC_POINTER, "", "construct", __construct, sizeof(void *)}, 
-    [4 ] = {ENTRY_TYPE_FUNC_POINTER, "", "deconstruct", __deconstrcut, sizeof(void *)}, 
-    [5 ] = {ENTRY_TYPE_FUNC_POINTER, "", "set_window", __set_window, sizeof(void *)}, 
-    [6 ] = {ENTRY_TYPE_FUNC_POINTER, "", "draw_image0", __draw_image0, sizeof(void *)}, 
-    [7 ] = {ENTRY_TYPE_FUNC_POINTER, "", "update_window", __update_window, sizeof(void *)}, 
-    [8 ] = {ENTRY_TYPE_FUNC_POINTER, "", "create", __create, sizeof(void *)}, 
-    [9 ] = {ENTRY_TYPE_FUNC_POINTER, "", "destroy", __destroy, sizeof(void *)}, 
-    [10] = {ENTRY_TYPE_FUNC_POINTER, "", "set_color", __set_color, sizeof(void *)}, 
-    [11] = {ENTRY_TYPE_FUNC_POINTER, "", "set_font", __set_font, sizeof(void *)}, 
-    [12] = {ENTRY_TYPE_FUNC_POINTER, "", "clear", __clear, sizeof(void *)}, 
-    [13] = {ENTRY_TYPE_FUNC_POINTER, "", "draw_line", __draw_line, sizeof(void *)}, 
-    [14] = {ENTRY_TYPE_FUNC_POINTER, "", "draw_rect", __draw_rect, sizeof(void *)}, 
-    [15] = {ENTRY_TYPE_FUNC_POINTER, "", "fill_rect", __fill_rect, sizeof(void *)}, 
-    [16] = {ENTRY_TYPE_FUNC_POINTER, "", "draw_image", __draw_image, sizeof(void *)}, 
-    [17] = {ENTRY_TYPE_FUNC_POINTER, "", "draw_texture", __draw_texture, sizeof(void *)}, 
-    [18] = {ENTRY_TYPE_FUNC_POINTER, "", "load_image", __load_image, sizeof(void *)}, 
-    [19] = {ENTRY_TYPE_FUNC_POINTER, "", "load_character", __load_character, sizeof(void *)}, 
-    [20] = {ENTRY_TYPE_FUNC_POINTER, "", "unload_character", __unload_character, sizeof(void *)}, 
-    [21] = {ENTRY_TYPE_FUNC_POINTER, "", "write_character", __write_character, sizeof(void *)}, 
-    [22] = {ENTRY_TYPE_FUNC_POINTER, "", "present", __present, sizeof(void *)}, 
-    [23] = {ENTRY_TYPE_FUNC_POINTER, "", "create_yuvtexture", __create_yuvtexture, sizeof(void *)}, 
-    [24] = {ENTRY_TYPE_FUNC_POINTER, "", "destroy_texture", __destroy_texture, sizeof(void *)}, 
-    [25] = {ENTRY_TYPE_STRING, "char", "name", NULL, 0}, 
-    [26] = {ENTRY_TYPE_END}, 
-
-    /*
-     *[19] = {ENTRY_TYPE_FUNC_POINTER, "", "load_text", __load_text, sizeof(void *)}, 
-     *[20] = {ENTRY_TYPE_FUNC_POINTER, "", "unload_text", __unload_text, sizeof(void *)}, 
-     *[21] = {ENTRY_TYPE_FUNC_POINTER, "", "write_text", __write_text, sizeof(void *)}, 
-     */
-};
-REGISTER_CLASS(Sdl_Render, sdl_grath_class_info);
+DEFINE_CLASS(
+    EXTENDS(Sdl_Render, Render),
+    Class_NFunc_Entry(construct, __construct),
+    Class_NFunc_Entry(deconstruct, __deconstrcut),
+    Class_VFunc_Entry(set, __set),
+    Class_VFunc_Entry(get, __get),
+    Class_VFunc_Entry(set_window, __set_window),
+    Class_VFunc_Entry(draw_image0, __draw_image0),
+    Class_VFunc_Entry(update_window, __update_window),
+    Class_VFunc_Entry(create, __create),
+    Class_VFunc_Entry(destroy, __destroy),
+    Class_VFunc_Entry(set_color, __set_color),
+    Class_VFunc_Entry(set_font, __set_font),
+    Class_VFunc_Entry(clear, __clear),
+    Class_VFunc_Entry(draw_line, __draw_line),
+    Class_VFunc_Entry(draw_rect, __draw_rect),
+    Class_VFunc_Entry(fill_rect, __fill_rect),
+    Class_VFunc_Entry(draw_image, __draw_image),
+    Class_VFunc_Entry(draw_texture, __draw_texture),
+    Class_VFunc_Entry(load_image, __load_image),
+    Class_VFunc_Entry(load_character, __load_character),
+    Class_VFunc_Entry(unload_character, __unload_character),
+    Class_VFunc_Entry(write_character, __write_character),
+    Class_VFunc_Entry(present, __present),
+    Class_VFunc_Entry(create_yuvtexture, __create_yuvtexture),
+    Class_VFunc_Entry(destroy_texture, __destroy_texture)
+);
 
 void test_ui_sdl_grath()
 {

@@ -570,8 +570,6 @@ static int text_field()
 #endif
 
     event->poll_event(event, window);
-
-    pause();
     object_destroy(window);
 
     free(set_str);

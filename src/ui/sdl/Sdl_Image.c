@@ -192,20 +192,17 @@ static int __set_size(Image *image, int width, int height)
     return ret;
 }
 
-static class_info_entry_t image_class_info[] = {
-    [0 ] = {ENTRY_TYPE_OBJ, "Image", "image", NULL, sizeof(void *)}, 
-    [1 ] = {ENTRY_TYPE_FUNC_POINTER, "", "set", __set, sizeof(void *)}, 
-    [2 ] = {ENTRY_TYPE_FUNC_POINTER, "", "get", __get, sizeof(void *)}, 
-    [3 ] = {ENTRY_TYPE_FUNC_POINTER, "", "construct", __construct, sizeof(void *)}, 
-    [4 ] = {ENTRY_TYPE_FUNC_POINTER, "", "deconstruct", __deconstrcut, sizeof(void *)}, 
-    [5 ] = {ENTRY_TYPE_FUNC_POINTER, "", "load_image", __load_image, sizeof(void *)}, 
-    [6 ] = {ENTRY_TYPE_FUNC_POINTER, "", "draw", __draw, sizeof(void *)}, 
-    [7 ] = {ENTRY_TYPE_VFUNC_POINTER, "", "set_size", NULL, sizeof(void *)}, 
-    [8 ] = {ENTRY_TYPE_VFUNC_POINTER, "", "change_size", __change_size, sizeof(void *)}, 
-    [9 ] = {ENTRY_TYPE_END}, 
-
-};
-REGISTER_CLASS(Sdl_Image, image_class_info);
+DEFINE_CLASS(
+    EXTENDS(Sdl_Image, Image),
+    Class_NFunc_Entry(construct, __construct),
+    Class_NFunc_Entry(deconstruct, __deconstrcut),
+    Class_VFunc_Entry(set, __set),
+    Class_VFunc_Entry(get, __get),
+    Class_VFunc_Entry(load_image, __load_image),
+    Class_VFunc_Entry(draw, __draw),
+    Class_VFunc_Entry(set_size, NULL),
+    Class_VFunc_Entry(change_size, __change_size)
+);
 
 static int sdl_image()
 {

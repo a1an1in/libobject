@@ -185,22 +185,19 @@ static int __get_character_height(Font *font, char c)
     return font->ascii[c].height;
 }
 
-static class_info_entry_t font_class_info[] = {
-    [0 ] = {ENTRY_TYPE_OBJ, "Font", "font", NULL, sizeof(void *)}, 
-    [1 ] = {ENTRY_TYPE_FUNC_POINTER, "", "set", __set, sizeof(void *)}, 
-    [2 ] = {ENTRY_TYPE_FUNC_POINTER, "", "get", __get, sizeof(void *)}, 
-    [3 ] = {ENTRY_TYPE_FUNC_POINTER, "", "construct", __construct, sizeof(void *)}, 
-    [4 ] = {ENTRY_TYPE_FUNC_POINTER, "", "deconstruct", __deconstrcut, sizeof(void *)}, 
-    [5 ] = {ENTRY_TYPE_FUNC_POINTER, "", "load_font", __load_font, sizeof(void *)}, 
-    [6 ] = {ENTRY_TYPE_FUNC_POINTER, "", "unload_font", __unload_font, sizeof(void *)}, 
-    [7 ] = {ENTRY_TYPE_FUNC_POINTER, "", "load_ascii_character", __load_ascii_character, sizeof(void *)}, 
-    [8 ] = {ENTRY_TYPE_FUNC_POINTER, "", "unload_ascii_character", __unload_ascii_character, sizeof(void *)}, 
-    [9 ] = {ENTRY_TYPE_FUNC_POINTER, "", "get_character_width", __get_character_width, sizeof(void *)}, 
-    [10] = {ENTRY_TYPE_FUNC_POINTER, "", "get_character_height", __get_character_height, sizeof(void *)}, 
-    [11] = {ENTRY_TYPE_END}, 
-
-};
-REGISTER_CLASS(Sdl_Font, font_class_info);
+DEFINE_CLASS(
+    EXTENDS(Sdl_Font, Font),
+    Class_NFunc_Entry(construct, __construct),
+    Class_NFunc_Entry(deconstruct, __deconstrcut),
+    Class_VFunc_Entry(set, __set),
+    Class_VFunc_Entry(get, __get),
+    Class_VFunc_Entry(load_font, __load_font),
+    Class_VFunc_Entry(unload_font, __unload_font),
+    Class_VFunc_Entry(load_ascii_character, __load_ascii_character),
+    Class_VFunc_Entry(unload_ascii_character, __unload_ascii_character),
+    Class_VFunc_Entry(get_character_width, __get_character_width),
+    Class_VFunc_Entry(get_character_height, __get_character_height)
+);
 
 void test_obj_sdl_font()
 {
