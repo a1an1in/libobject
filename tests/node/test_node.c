@@ -2,6 +2,7 @@
 #include <libobject/node/Node.h>
 #include <libobject/core/io/file_system_api.h>
 #include <libobject/core/utils/byteorder.h>
+#include "../test_paths.h"
 
 extern allocator_t *global_allocator_default;
 extern int test_func(int a, int b, int c, int d, int e, int f, int *g);
@@ -388,17 +389,15 @@ static int __test_node_cli_attacher(Node *node)
 {
     allocator_t *allocator = allocator_get_default_instance();
     pid_t pid = -1;
-#   if (defined(UNIX_USER_MODE) || defined(LINUX_USER_MODE))
-    char *path = "./sysroot/linux/x86_64/bin/test-process";
-#   elif (defined(WINDOWS_USER_MODE))
-    char *path = "./sysroot/windows/x86_64/bin/test-process";
-#   elif (defined(MAC_USER_MODE) || defined(IOS_USER_MODE))
-    char *path = "./sysroot/mac/x86_64/bin/test-process";
-#   else
-    char *path = "./sysroot/linux/x86_64/bin/test-process";
-#   endif
+    char path[512] = {0};
     char *arg_vector[2] = {"test-process", NULL};
-    int ret;
+    int ret = 0;
+
+#if (defined(WINDOWS_USER_MODE))
+    test_sysroot_path(path, sizeof(path), "bin/test-process.exe");
+#else
+    test_sysroot_path(path, sizeof(path), "bin/test-process");
+#endif
 
     TRY {
         dbg_str(DBG_WIP, "test_attacher");

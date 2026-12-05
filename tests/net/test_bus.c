@@ -63,7 +63,7 @@ static int __test_bus_invoke_sync()
     allocator_t *allocator = allocator_get_default_instance();
     bus_t *bus;
     char *deamon_host = "127.0.0.1";
-    char *deamon_srv  = "12345";
+    char *deamon_srv  = "12346";
 	char out[1024] = {0};
     int out_len = sizeof(out);
     char expert_buffer[9] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
@@ -95,7 +95,7 @@ static int __test_bus_lookup_one_sync()
     allocator_t *allocator = allocator_get_default_instance();
     bus_t *bus;
     char *deamon_host = "127.0.0.1";
-    char *deamon_srv  = "12345";
+    char *deamon_srv  = "12346";
 	char out[1024];
     int out_len = 1024;
     int ret;
@@ -120,7 +120,7 @@ static int __test_bus_lookup_all_sync()
     allocator_t *allocator = allocator_get_default_instance();
     bus_t *bus;
     char *deamon_host = "127.0.0.1";
-    char *deamon_srv  = "12345";
+    char *deamon_srv  = "12346";
 	char out[1024];
     int out_len = 1024;
     int ret;
@@ -147,7 +147,7 @@ static int test_bus()
     bus_t *bus = NULL;
     busd_t *busd = NULL;
     char *deamon_host = "127.0.0.1";
-    char *deamon_srv  = "12345";
+    char *deamon_srv  = "12346";
 	char buf[1024]    = "hello world!";
 	int buf_len       = strlen(buf);
     int ret, count = 0;

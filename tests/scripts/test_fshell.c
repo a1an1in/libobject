@@ -2,6 +2,7 @@
 #include <libobject/core/String.h>
 #include <libobject/scripts/fshell/FShell.h>
 #include <libobject/mockery/mockery.h>
+#include "../test_paths.h"
 
 extern int test_hello_world();
 
@@ -94,19 +95,21 @@ REGISTER_TEST_FUNC(test_fshell_get_func_name);
 
 static int test_fshell_load()
 {
-    int ret;
-    FShell *shell;
+    int ret = 0;
+    FShell *shell = NULL;
     char *expect_func_name = "attacher_print_outbound";
-#if (defined(MAC_USER_MODE))
-    char *lib_name = "./sysroot/mac/lib/attacher-builtin.dylib";
-#elif (defined(WINDOWS_USER_MODE))
-    char *lib_name = "./sysroot/windows/x86_64/lib/libattacher-builtin.dll";
-#else
-    char *lib_name = "./sysroot/linux/x86_64/lib/libattacher-builtin.so";
-#endif
+    char lib_name[512] = {0};
     char name[20];
     void *addr;
     allocator_t *allocator = allocator_get_default_instance();
+
+#if (defined(MAC_USER_MODE))
+    test_sysroot_path(lib_name, sizeof(lib_name), "lib/attacher-builtin.dylib");
+#elif (defined(WINDOWS_USER_MODE))
+    test_sysroot_path(lib_name, sizeof(lib_name), "lib/libattacher-builtin.dll");
+#else
+    test_sysroot_path(lib_name, sizeof(lib_name), "lib/libattacher-builtin.so");
+#endif
 
     TRY {
 #if (defined(WINDOWS_USER_MODE))
@@ -126,18 +129,20 @@ REGISTER_TEST_FUNC(test_fshell_load);
 static int test_fshell_load_and_get_func_addr()
 {
     int ret = 0;
-    FShell *shell;
+    FShell *shell = NULL;
     char *func_name = "attacher_print_outbound";
-#if (defined(MAC_USER_MODE))
-    char *lib_name = "./sysroot/mac/lib/attacher-builtin.dylib";
-#elif (defined(WINDOWS_USER_MODE))
-    char *lib_name = "./sysroot/windows/x86_64/lib/libattacher-builtin.dll";
-#else
-    char *lib_name = "./sysroot/linux/x86_64/lib/libattacher-builtin.so";
-#endif
+    char lib_name[512] = {0};
     char name[20];
     allocator_t *allocator = allocator_get_default_instance();
     int (*func)(int a, int b, int c, int d, int e, int f, int *g);
+
+#if (defined(MAC_USER_MODE))
+    test_sysroot_path(lib_name, sizeof(lib_name), "lib/attacher-builtin.dylib");
+#elif (defined(WINDOWS_USER_MODE))
+    test_sysroot_path(lib_name, sizeof(lib_name), "lib/libattacher-builtin.dll");
+#else
+    test_sysroot_path(lib_name, sizeof(lib_name), "lib/libattacher-builtin.so");
+#endif
 
     TRY {
 #if (defined(WINDOWS_USER_MODE))

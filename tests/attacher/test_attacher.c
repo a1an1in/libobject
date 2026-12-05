@@ -13,6 +13,7 @@
 #include <libobject/mockery/mockery.h>
 #include <libobject/core/try.h>
 #include <libobject/attacher/Attacher.h>
+#include "../test_paths.h"
 #include <libobject/argument/Application.h>
 #include <libobject/scripts/fshell/FShell.h>
 
@@ -134,8 +135,10 @@ static int test_attacher_call_address_with_pointer_pars(Attacher *attacher, pid_
 
 static int test_attacher_add_and_remove_lib(Attacher *attacher, pid_t pid)
 {
-    int ret;
-    char *name = "./sysroot/linux/x86_64/lib/libtestlib.so";
+    int ret = 0;
+    char name[512] = {0};
+
+    test_sysroot_path(name, sizeof(name), "lib/libtestlib.so");
 
     TRY {
         EXEC(attacher->add_lib(attacher, name));
@@ -149,8 +152,10 @@ static int test_attacher_add_and_remove_lib(Attacher *attacher, pid_t pid)
 
 static int test_attacher_call_from_adding_lib(Attacher *attacher, pid_t pid)
 {
-    int ret, return_value;
-    char *name = "./sysroot/linux/x86_64/lib/libtestlib.so";
+    int ret = 0, return_value = 0;
+    char name[512] = {0};
+
+    test_sysroot_path(name, sizeof(name), "lib/libtestlib.so");
 
     TRY {
         EXEC(attacher->add_lib(attacher, name));
@@ -296,20 +301,14 @@ static int test_attacher(TEST_ENTRY *entry, int argc, void **argv)
 {
     Application *app = get_global_application();
     allocator_t *allocator = allocator_get_default_instance();
-    FShell *shell;
+    FShell *shell = NULL;
     pid_t pid = -1;
-#   if (defined(UNIX_USER_MODE) || defined(LINUX_USER_MODE))
-    char *path = "./sysroot/linux/x86_64/bin/test-process";
-#   elif (defined(WINDOWS_USER_MODE))
-    char *path = "./sysroot/windows/x86_64/bin/test-process";
-#   elif (defined(MAC_USER_MODE) || defined(IOS_USER_MODE))
-    char *path = "./sysroot/mac/bin/test-process";
-#   else
-    char *path = "./sysroot/linux/x86_64/bin/test-process";
-#   endif
+    char path[512] = {0};
     char *arg_vector[2] = {"test-process", NULL};
     Attacher *attacher = NULL;
-    int ret;
+    int ret = 0;
+
+    test_sysroot_path(path, sizeof(path), "bin/test-process");
 
     TRY {
         dbg_str(DBG_VIP, "test_attacher");
