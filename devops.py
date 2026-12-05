@@ -402,14 +402,14 @@ def do_build_windows():
 
     if host == "Linux":
         # 运行 CMake，加载工具链文件
-        run(["cmake", "../../../", "-DPLATFORM=windows", "-DMODULE_UI=off",
+        run(["cmake", "../../../", "-DPLATFORM=windows", "-DMODULE_UI=on",
              "-DCMAKE_TOOLCHAIN_FILE=%s" % toolchain_file,
              "-DCMAKE_INSTALL_PREFIX=%s" % sysroot_dir],
             cwd=build_dir, check=True, err_msg="CMake configuration failed.")
     else:
         print("build windows locally.")
         run(["cmake", "../../..", "-G", "Unix Makefiles", "-DPLATFORM=windows",
-             "-DMODULE_UI=off",
+             "-DMODULE_UI=on",
              "-DCMAKE_TOOLCHAIN_FILE=%s" % toolchain_file,
              "-DCMAKE_INSTALL_PREFIX=%s" % sysroot_dir],
             cwd=build_dir, check=True, err_msg="CMake configuration failed.")
@@ -422,6 +422,13 @@ def do_build_windows():
     exe_bin = os.path.join(sysroot_dir, "bin")
     if os.path.isdir(lib_dir) and os.path.isdir(exe_bin):
         for dll in glob.glob(os.path.join(lib_dir, "*.dll")):
+            shutil.copy2(dll, exe_bin)
+
+    # UI 依赖的 SDL2/SDL2_ttf DLL 也放到 exe 同目录，避免运行时找不到
+    sdl_bin = os.path.join(PROJECT_ROOT, "3rd", "SDL2",
+                           "x86_64-w64-mingw32", "bin")
+    if os.path.isdir(sdl_bin) and os.path.isdir(exe_bin):
+        for dll in glob.glob(os.path.join(sdl_bin, "*.dll")):
             shutil.copy2(dll, exe_bin)
 
     if OPTION.install:

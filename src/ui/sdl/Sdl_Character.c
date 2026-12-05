@@ -34,6 +34,7 @@
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/ui/Sdl_Character.h>
 #include <libobject/ui/Sdl_Window.h>
+#include <libobject/mockery/mockery.h>
 
 static int __construct(Character *character, char *init_str)
 {

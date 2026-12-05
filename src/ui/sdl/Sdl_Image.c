@@ -35,6 +35,7 @@
 #include <libobject/ui/Sdl_Image.h>
 #include <libobject/ui/Sdl_Window.h>
 #include <libobject/ui/Sdl_Render.h>
+#include <libobject/mockery/mockery.h>
 
 static int __construct(Image *image, char *init_str)
 {

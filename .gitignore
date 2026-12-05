@@ -32,6 +32,10 @@ packages/
 *.la
 *.lo
 
+# Windows UI 依赖的内置 SDL2 导入库
+!3rd/SDL2/x86_64-w64-mingw32/lib/
+!3rd/SDL2/x86_64-w64-mingw32/lib/*.a
+
 # Shared objects (inc. Windows DLLs)
 *.so
 *.so.*

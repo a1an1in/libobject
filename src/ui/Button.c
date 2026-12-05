@@ -35,6 +35,7 @@
 #include <libobject/ui/Label.h>
 #include <libobject/core/utils/miscellany/buffer.h>
 #include <libobject/core/utils/config.h>
+#include <libobject/mockery/mockery.h>
 
 static int __construct(Button *button, char *init_str)
 {

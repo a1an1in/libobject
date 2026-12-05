@@ -37,6 +37,7 @@
 #include <libobject/ui/Sdl_Event.h>
 #include <libobject/ui/Sdl_Timer.h>
 #include <libobject/core/utils/config.h>
+#include <libobject/mockery/mockery.h>
 
 static int __construct(Window *window, char *init_str)
 {

@@ -2,6 +2,19 @@ macro (set_cmake_evironment_variable)
     SET (BUILD_EXTERNAL_ARGS -DPLATFORM=${PLATFORM} -DCMAKE_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX})
     SET (EXECUTABLE_OUTPUT_PATH ${CMAKE_INSTALL_PREFIX}/bin)
     SET (LIBRARY_OUTPUT_PATH ${CMAKE_INSTALL_PREFIX}/lib)
+
+    # UI 依赖的 SDL2/SDL2_ttf 随仓库提供，避免依赖系统安装。
+    SET (SDL2_ROOT "${PROJECT_SOURCE_DIR}/3rd/SDL2/x86_64-w64-mingw32")
+    IF (EXISTS "${SDL2_ROOT}/include/SDL2/SDL.h")
+        INCLUDE_DIRECTORIES("${SDL2_ROOT}/include")
+        LINK_DIRECTORIES("${SDL2_ROOT}/lib")
+        SET (SDL2_AVAILABLE 1)
+        MESSAGE("-- SDL2 root: ${SDL2_ROOT}")
+    ELSE ()
+        SET (SDL2_AVAILABLE 0)
+        MESSAGE(WARNING "SDL2 not found under 3rd/SDL2, ui module will be skipped")
+    ENDIF ()
+
     SET (ExternalLibs ${ExternalLibs} 
         -Wl,--whole-archive
             object-tests
@@ -49,6 +62,11 @@ endmacro()
 
 macro (add_module_lists)
     SET (module_lists "")
+
+    IF (NOT DEFINED MODULE_UI)
+        SET (MODULE_UI "on")
+    ENDIF ()
+
     list(APPEND module_lists "3rd/regex")
     list(APPEND module_lists "3rd/windows-dl")
     list(APPEND module_lists "src/core")
@@ -64,6 +82,12 @@ macro (add_module_lists)
     list(APPEND module_lists "src/upgrader")
     list(APPEND module_lists "src/archive")
     list(APPEND module_lists "src/compress")
+    IF (MODULE_UI AND SDL2_AVAILABLE)
+        list(APPEND module_lists "src/ui")
+        MESSAGE("-- ui module enabled")
+    ELSE ()
+        MESSAGE("-- ui module disabled")
+    ENDIF ()
     list(APPEND module_lists "tests")
     list(APPEND module_lists "src/.")
     list(APPEND module_lists "3rd/attacher-builtin")

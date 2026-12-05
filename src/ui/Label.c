@@ -33,6 +33,7 @@
 #include <libobject/ui/Sdl_Window.h>
 #include <libobject/ui/Character.h>
 #include <libobject/ui/Timer.h>
+#include <libobject/mockery/mockery.h>
 
 static int 
 draw_character(Component *component, char c, void *render)

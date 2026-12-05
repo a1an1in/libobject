@@ -33,6 +33,7 @@
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/ui/Sdl_Event.h>
 #include <libobject/ui/Sdl_Window.h>
+#include <libobject/mockery/mockery.h>
 
 static void
 print_string(char **text, size_t *maxlen, const char *fmt, ...)

@@ -33,6 +33,7 @@
 #include <libobject/ui/Sdl_Window.h>
 #include <libobject/ui/Character.h>
 #include <libobject/ui/Timer.h>
+#include <libobject/mockery/mockery.h>
 
 static char get_row_at_cursor(Component *component) 
 {
