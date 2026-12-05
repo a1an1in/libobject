@@ -5,6 +5,7 @@
 #include <process.h>
 #endif
 #include <libobject/core/io/file_system_api.h>
+#include "../test_paths.h"
 
 /* windows native env has no HOME variable, use libobject fs_gethome
  * (reads USERPROFILE on windows, HOME on linux) */
@@ -29,40 +30,12 @@ static int __test_http_port(int base)
 #endif
 }
 
-/* 当前测试进程实际使用的 sysroot：docker 是 linux-docker，原生是 linux */
-static const char *__test_sysroot(void)
-{
-    static char root[256];
-    static int inited = 0;
-    const char *cands[] = {
-        "./sysroot/linux-docker/x86_64",
-        "./sysroot/linux/x86_64",
-        "./sysroot/linux/aarch64",
-        "./sysroot/mac",
-        NULL
-    };
-    int i;
-
-    if (!inited) {
-        root[0] = 0;
-        for (i = 0; cands[i] != NULL; i++) {
-            if (access(cands[i], F_OK) == 0) {
-                snprintf(root, sizeof(root), "%s", cands[i]);
-                break;
-            }
-        }
-        if (root[0] == 0) {
-            snprintf(root, sizeof(root), "%s", cands[0]);
-        }
-        inited = 1;
-    }
-
-    return root;
-}
-
 /* 按当前 sysroot 生成 plugin 配置，避免写死 sysroot/linux/x86_64 */
 static int __test_write_plugin_json(void)
 {
+#if (defined(WINDOWS_USER_MODE))
+    return 0;                  /* Windows 测试不加载 Linux/mac 插件 */
+#else
 #if (defined(MAC_USER_MODE))
     const char *suffix = ".dylib";
 #else
@@ -72,7 +45,7 @@ static int __test_write_plugin_json(void)
     char dir[512] = {0};
     char path[512] = {0};
     char cmd[600] = {0};
-    const char *root = __test_sysroot();
+    const char *root = test_sysroot();
     FILE *fp;
 
     fs_gethome(home, sizeof(home));
@@ -99,6 +72,7 @@ static int __test_write_plugin_json(void)
     fclose(fp);
 
     return 0;
+#endif
 }
 
 #include <libobject/core/utils/dbg/debug.h>
@@ -198,6 +172,7 @@ static int test_http_builtin_api()
     snprintf(url, sizeof(url), "http://127.0.0.1:%d/api/hello_world", port);
     
     TRY {
+        EXEC(__test_write_plugin_json());
         command = object_new(allocator, "Httpd_Command", NULL);
         command->set_args(command, 4, (char **)argv);
         command->parse_args(command);
@@ -447,6 +422,7 @@ static int test_http_upload()
              "-F \"filename=@./res/lamp.jpg\" -X POST http://127.0.0.1:%d/api/upload", port);
     
     TRY {
+        EXEC(__test_write_plugin_json());
         // 启动HTTP服务器
         command = object_new(allocator, "Httpd_Command", NULL);
         command->set_args(command, 4, (char **)argv);
@@ -526,6 +502,7 @@ static int test_http_upload_to_path()
              "-F \"file=@./res/lamp.jpg\" -X POST http://127.0.0.1:%d/api/upload/alan/res/", port);
     
     TRY {
+        EXEC(__test_write_plugin_json());
         // 启动HTTP服务器
         command = object_new(allocator, "Httpd_Command", NULL);
         command->set_args(command, 4, (char **)argv);

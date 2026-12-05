@@ -20,4 +20,9 @@ target_link_directories(${PROJECT_NAME} PRIVATE ${CMAKE_INSTALL_PREFIX}/lib)
 
 target_link_libraries(${PROJECT_NAME} -Wl,--no-as-needed -lattacher-builtin -Wl,--as-needed dl pthread)
 
+# 让 test-process 在 sysroot 内直接运行时能找到 libattacher-builtin.so
+set_target_properties(${PROJECT_NAME} PROPERTIES
+    BUILD_RPATH "${CMAKE_INSTALL_PREFIX}/lib"
+    INSTALL_RPATH "$ORIGIN/../lib")
+
 

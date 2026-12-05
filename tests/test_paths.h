@@ -34,10 +34,35 @@ static inline const char *test_sysroot(void)
 
     if (!inited) {
         root[0] = 0;
-        for (i = 0; cands[i] != NULL; i++) {
-            if (access(cands[i], F_OK) == 0) {
-                snprintf(root, sizeof(root), "%s", cands[i]);
-                break;
+#if (!defined(WINDOWS_USER_MODE) && !defined(MAC_USER_MODE))
+        /* 从 /proc/self/exe 推导，精确区分 sysroot/linux 与 linux-docker */
+        {
+            char exe[512];
+            ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+            if (n > 0) {
+                char *slash;
+
+                exe[n] = '\0';
+                slash = strrchr(exe, '/');
+                if (slash != NULL) {
+                    *slash = '\0';                  /* 去掉 /xtools */
+                }
+                slash = strrchr(exe, '/');
+                if (slash != NULL && strcmp(slash + 1, "bin") == 0) {
+                    *slash = '\0';                  /* 去掉 /bin */
+                }
+                if (access(exe, F_OK) == 0) {
+                    snprintf(root, sizeof(root), "%s", exe);
+                }
+            }
+        }
+#endif
+        if (root[0] == 0) {
+            for (i = 0; cands[i] != NULL; i++) {
+                if (access(cands[i], F_OK) == 0) {
+                    snprintf(root, sizeof(root), "%s", cands[i]);
+                    break;
+                }
             }
         }
         if (root[0] == 0) {

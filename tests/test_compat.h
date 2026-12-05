@@ -42,4 +42,14 @@ static inline int test_tool_exists(const char *tool)
     return system(cmd) == 0;
 }
 
+/* 工具是否可用: 不仅存在，还要能实际执行（避免 PATH 中有坏的同名程序） */
+static inline int test_tool_usable(const char *tool)
+{
+    char cmd[512];
+
+    snprintf(cmd, sizeof(cmd), "%s i%s", tool, TEST_REDIR_NULL);
+
+    return system(cmd) == 0;
+}
+
 #endif
