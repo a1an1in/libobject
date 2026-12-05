@@ -9,7 +9,7 @@
 #include <libobject/net/ssh/ssh_banner.h>
 #include <libobject/net/ssh/ssh_packet.h>
 #include <libobject/net/ssh/ssh_wire.h>
-#include <libobject/encoding/hmac.h>
+#include <libobject/encoding/Hmac.h>
 #include <libobject/crypto/Skcipher.h>
 
 static int ssh_transport_ct_memcmp(const uint8_t *a, const uint8_t *b, int len)
