@@ -92,6 +92,10 @@ int ssh_channel_open_session(ssh_channel_t *ch, ssh_transport_t *t)
     uint8_t body[256], reply[1024];
     uint8_t msg_type = 0;
     int body_len = 0, reply_len = 0;
+    int off = 0;
+    uint32_t recipient = 0, reason = 0;
+    const uint8_t *desc = NULL;
+    int desc_len = 0;
     int ret = 0;
 
     TRY {
@@ -126,11 +130,6 @@ int ssh_channel_open_session(ssh_channel_t *ch, ssh_transport_t *t)
         }
 
         if (msg_type == SSH_MSG_CHANNEL_OPEN_FAILURE) {
-            int off = 0;
-            uint32_t recipient = 0, reason = 0;
-            const uint8_t *desc = NULL;
-            int desc_len = 0;
-
             EXEC(ssh_wire_get_u32(reply, reply_len, &off, &recipient));
             EXEC(ssh_wire_get_u32(reply, reply_len, &off, &reason));
             EXEC(ssh_wire_get_string(reply, reply_len, &off, &desc, &desc_len));
@@ -141,8 +140,8 @@ int ssh_channel_open_session(ssh_channel_t *ch, ssh_transport_t *t)
 
         THROW_IF(msg_type != SSH_MSG_CHANNEL_OPEN_CONFIRMATION, -1);
         {
-            int off = 0;
-            uint32_t recipient = 0;
+            off = 0;
+            recipient = 0;
 
             EXEC(ssh_wire_get_u32(reply, reply_len, &off, &recipient));
             THROW_IF(recipient != ch->local_id, -1);
@@ -166,6 +165,8 @@ int ssh_channel_exec(ssh_channel_t *ch, const char *command)
     uint8_t body[1024], reply[256];
     uint8_t msg_type = 0;
     int body_len = 0, reply_len = 0;
+    int off = 0;
+    uint32_t recipient = 0;
     int ret = 0;
 
     TRY {
@@ -205,9 +206,6 @@ int ssh_channel_exec(ssh_channel_t *ch, const char *command)
             THROW(-1);
         }
         {
-            int off = 0;
-            uint32_t recipient = 0;
-
             THROW_IF(reply_len < 4, -1);
             EXEC(ssh_wire_get_u32(reply, reply_len, &off, &recipient));
             THROW_IF(recipient != ch->local_id, -1);
@@ -223,6 +221,9 @@ int ssh_channel_exec(ssh_channel_t *ch, const char *command)
 int ssh_channel_send_data(ssh_channel_t *ch, const uint8_t *data, int len)
 {
     int off = 0;
+    int chunk = 0;
+    uint8_t body[SSH_CHANNEL_MAX_PACKET + 64];
+    int body_len = 0;
     int ret = 0;
 
     TRY {
@@ -230,9 +231,8 @@ int ssh_channel_send_data(ssh_channel_t *ch, const uint8_t *data, int len)
         THROW_IF(data == NULL && len > 0, -1);
 
         while (off < len) {
-            int chunk = len - off;
-            uint8_t body[SSH_CHANNEL_MAX_PACKET + 64];
-            int body_len = 0;
+            chunk = len - off;
+            body_len = 0;
 
             if (chunk > (int)ch->remote_max_packet) {
                 chunk = (int)ch->remote_max_packet;
@@ -262,6 +262,7 @@ static int ssh_channel_handle_request(ssh_channel_t *ch, const uint8_t *body, in
     uint32_t recipient = 0;
     const uint8_t *req = NULL;
     int req_len = 0;
+    uint32_t status = 0;
     int ret = 0;
 
     TRY {
@@ -273,8 +274,6 @@ static int ssh_channel_handle_request(ssh_channel_t *ch, const uint8_t *body, in
 
         if (req_len == strlen("exit-status") &&
             memcmp(req, "exit-status", (size_t)req_len) == 0) {
-            uint32_t status = 0;
-
             EXEC(ssh_wire_get_u32(body, body_len, &off, &status));
             ch->exit_status = (int)status;
             ch->got_exit_status = 1;
@@ -294,6 +293,11 @@ int ssh_channel_run(ssh_channel_t *ch)
     uint8_t *body = NULL;
     uint8_t msg_type = 0;
     int body_len = 0;
+    int off = 0;
+    uint32_t recipient = 0, data_type = 0;
+    const uint8_t *data = NULL;
+    int data_len = 0;
+    uint8_t close_body[4];
     int ret = 0;
 
     TRY {
@@ -312,10 +316,10 @@ int ssh_channel_run(ssh_channel_t *ch)
                 EXEC(ssh_channel_handle_window_adjust(ch, body, body_len));
                 break;
             case SSH_MSG_CHANNEL_DATA: {
-                int off = 0;
-                uint32_t recipient = 0;
-                const uint8_t *data = NULL;
-                int data_len = 0;
+                off = 0;
+                recipient = 0;
+                data = NULL;
+                data_len = 0;
 
                 EXEC(ssh_wire_get_u32(body, body_len, &off, &recipient));
                 EXEC(ssh_wire_get_string(body, body_len, &off, &data, &data_len));
@@ -329,10 +333,11 @@ int ssh_channel_run(ssh_channel_t *ch)
                 break;
             }
             case SSH_MSG_CHANNEL_EXTENDED_DATA: {
-                int off = 0;
-                uint32_t recipient = 0, data_type = 0;
-                const uint8_t *data = NULL;
-                int data_len = 0;
+                off = 0;
+                recipient = 0;
+                data_type = 0;
+                data = NULL;
+                data_len = 0;
 
                 EXEC(ssh_wire_get_u32(body, body_len, &off, &recipient));
                 EXEC(ssh_wire_get_u32(body, body_len, &off, &data_type));
@@ -354,8 +359,7 @@ int ssh_channel_run(ssh_channel_t *ch)
                 ch->closed = 1;
                 /* 回 CLOSE（如果还没发过） */
                 {
-                    uint8_t close_body[4];
-                    int off = 0;
+                    off = 0;
 
                     EXEC(ssh_wire_put_u32(close_body, sizeof(close_body),
                                           &off, ch->remote_id));

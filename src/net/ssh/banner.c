@@ -25,14 +25,16 @@ int ssh_banner_format(char *out, int cap, const char *software)
 int ssh_banner_parse(const uint8_t *in, int len, char *out, int cap, int *consumed)
 {
     int i = 0;
+    int start = 0;
+    int end = 0, vlen = 0;
+    int ok = 0;
 
     if (in == NULL || out == NULL || consumed == NULL || len < 0 || cap <= 0) {
         return -1;
     }
 
     while (i < len) {
-        int start = i;
-        int end, vlen;
+        start = i;
 
         while (i < len && in[i] != '\n') {
             i++;
@@ -48,7 +50,7 @@ int ssh_banner_parse(const uint8_t *in, int len, char *out, int cap, int *consum
         }
 
         if (vlen >= 4 && memcmp(in + start, "SSH-", 4) == 0) {
-            int ok = 0;
+            ok = 0;
 
             if (vlen >= 8 && memcmp(in + start, "SSH-2.0-", 8) == 0) {
                 ok = 1;

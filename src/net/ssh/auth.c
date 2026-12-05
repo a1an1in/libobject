@@ -18,6 +18,8 @@ static int ssh_auth_wait_reply(ssh_transport_t *t,
     uint8_t body[1024];
     uint8_t msg_type = 0;
     int body_len = 0;
+    uint32_t list_len = 0;
+    int list_off = 0;
     int ret = 0;
 
     TRY {
@@ -33,9 +35,6 @@ static int ssh_auth_wait_reply(ssh_transport_t *t,
             }
 
             if (msg_type == SSH_MSG_USERAUTH_FAILURE) {
-                uint32_t list_len;
-                int list_off = 0;
-
                 THROW_IF(body_len < 5, -1);
                 EXEC(ssh_wire_get_u32(body, body_len, &list_off, &list_len));
                 THROW_IF((uint32_t)(body_len - 5) < list_len, -1);
@@ -73,6 +72,7 @@ int ssh_auth_request_service(ssh_transport_t *t)
     uint8_t msg_type = 0;
     int body_len = 0, reply_len = 0;
     uint32_t list_len;
+    int list_off = 0;
     int ret = 0;
 
     TRY {
@@ -99,8 +99,6 @@ int ssh_auth_request_service(ssh_transport_t *t)
         THROW_IF(msg_type != SSH_MSG_SERVICE_ACCEPT, -1);
         THROW_IF(reply_len < 4, -1);
         {
-            int list_off = 0;
-
             EXEC(ssh_wire_get_u32(reply, reply_len, &list_off, &list_len));
             THROW_IF((int)list_len != reply_len - list_off, -1);
             THROW_IF(list_len != strlen("ssh-userauth"), -1);
@@ -201,6 +199,8 @@ int ssh_auth_publickey(ssh_transport_t *t, const char *user,
     int success = 0;
     sign_key_t sign_key;
     Sign *sign = NULL;
+    uint32_t sid_len = 0;
+    uint8_t *p = NULL;
     int ret = 0;
 
     TRY {
@@ -210,8 +210,8 @@ int ssh_auth_publickey(ssh_transport_t *t, const char *user,
 
         /* 待签名数据：string session_id || byte 50 || 请求字段 */
         {
-            uint32_t sid_len = sizeof(t->session_id);
-            uint8_t *p = data;
+            sid_len = sizeof(t->session_id);
+            p = data;
 
             p[0] = (uint8_t)(sid_len >> 24);
             p[1] = (uint8_t)(sid_len >> 16);

@@ -63,6 +63,17 @@ int ssh_keyfile_load(const char *path, ssh_private_key_t *key)
     char *begin, *end;
     uint8_t *b64 = NULL, *blob = NULL;
     int b64_len = 0, blob_len = 0;
+    const uint8_t *s = NULL;
+    int s_len = 0;
+    uint32_t nkeys = 0;
+    const uint8_t *priv = NULL;
+    int priv_len = 0;
+    int poff = 0;
+    uint32_t check1 = 0, check2 = 0;
+    const uint8_t *kt = NULL, *pk = NULL, *sk = NULL;
+    int kt_len = 0, pk_len = 0, sk_len = 0;
+    const uint8_t *alg = NULL;
+    int alg_len = 0;
     int off = 0, ret = 0;
 
     TRY {
@@ -97,10 +108,6 @@ int ssh_keyfile_load(const char *path, ssh_private_key_t *key)
         off = OPENSSH_MAGIC_LEN;
 
         {
-            const uint8_t *s = NULL;
-            int s_len = 0;
-            uint32_t nkeys = 0;
-
             /* ciphername / kdfname / kdfoptions */
             EXEC(ssh_wire_get_string(blob, blob_len, &off, &s, &s_len));
             THROW_IF(s_len != 4 || memcmp(s, "none", 4) != 0, -1);
@@ -120,12 +127,17 @@ int ssh_keyfile_load(const char *path, ssh_private_key_t *key)
             /* 私钥段 */
             EXEC(ssh_wire_get_string(blob, blob_len, &off, &s, &s_len));
             {
-                const uint8_t *priv = s;
-                int priv_len = s_len;
-                int poff = 0;
-                uint32_t check1 = 0, check2 = 0;
-                const uint8_t *kt = NULL, *pk = NULL, *sk = NULL;
-                int kt_len = 0, pk_len = 0, sk_len = 0;
+                priv = s;
+                priv_len = s_len;
+                poff = 0;
+                check1 = 0;
+                check2 = 0;
+                kt = NULL;
+                pk = NULL;
+                sk = NULL;
+                kt_len = 0;
+                pk_len = 0;
+                sk_len = 0;
 
                 EXEC(ssh_wire_get_u32(priv, priv_len, &poff, &check1));
                 EXEC(ssh_wire_get_u32(priv, priv_len, &poff, &check2));
@@ -150,9 +162,11 @@ int ssh_keyfile_load(const char *path, ssh_private_key_t *key)
 
         /* 公钥 blob 与私钥里的 pub 必须一致 */
         {
-            int poff = 0;
-            const uint8_t *alg = NULL, *pk = NULL;
-            int alg_len = 0, pk_len = 0;
+            poff = 0;
+            alg = NULL;
+            pk = NULL;
+            alg_len = 0;
+            pk_len = 0;
 
             EXEC(ssh_wire_get_string(key->pub_blob, key->pub_blob_len, &poff,
                                &alg, &alg_len));

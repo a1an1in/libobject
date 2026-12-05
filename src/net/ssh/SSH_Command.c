@@ -112,6 +112,10 @@ static int __run_command(SSH_Command *command)
     int i, ret = 0;
     const char *pos_host = NULL;
     Argument *arg = NULL;
+    const char *at = NULL;
+    const char *u = NULL;
+    const char *v = NULL;
+    int n = 0;
 
     TRY {
         /* 位置参数：[user@]host [command...] */
@@ -122,10 +126,10 @@ static int __run_command(SSH_Command *command)
         THROW_IF(pos_host == NULL || pos_host[0] == '\0', -1);
 
         {
-            const char *at = strrchr(pos_host, '@');
+            at = strrchr(pos_host, '@');
 
             if (at != NULL) {
-                int n = (int)(at - pos_host);
+                n = (int)(at - pos_host);
 
                 if (n > 0) {
                     THROW_IF(n >= (int)sizeof(user), -1);
@@ -139,7 +143,7 @@ static int __run_command(SSH_Command *command)
         THROW_IF(host[0] == '\0', -1);
 
         if (user[0] == '\0') {
-            const char *u = getenv("USERNAME");
+            u = getenv("USERNAME");
 
             if (u == NULL) {
                 u = getenv("USER");
@@ -149,8 +153,6 @@ static int __run_command(SSH_Command *command)
         }
 
         for (i = 1; ; i++) {
-            const char *v;
-
             arg = command->parent.get_argment(&command->parent, i);
             if (arg == NULL || arg->value == NULL) {
                 break;

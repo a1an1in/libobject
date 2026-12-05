@@ -27,6 +27,7 @@ static int ssh_transport_ct_memcmp(const uint8_t *a, const uint8_t *b, int len)
 static int ssh_transport_write_all(ssh_transport_t *t, const uint8_t *buf, int len)
 {
     int off = 0;
+    int n = 0;
     int ret = 0;
 
     TRY {
@@ -34,7 +35,7 @@ static int ssh_transport_write_all(ssh_transport_t *t, const uint8_t *buf, int l
         THROW_IF(buf == NULL && len > 0, -1);
 
         while (off < len) {
-            int n = t->write(t->io_ctx, buf + off, len - off);
+            n = t->write(t->io_ctx, buf + off, len - off);
 
             THROW_IF(n <= 0, -1);
             off += n;
@@ -48,6 +49,7 @@ static int ssh_transport_write_all(ssh_transport_t *t, const uint8_t *buf, int l
 static int ssh_transport_read_all(ssh_transport_t *t, uint8_t *buf, int len)
 {
     int off = 0;
+    int n = 0;
     int ret = 0;
 
     TRY {
@@ -55,7 +57,7 @@ static int ssh_transport_read_all(ssh_transport_t *t, uint8_t *buf, int len)
         THROW_IF(buf == NULL && len > 0, -1);
 
         while (off < len) {
-            int n = t->read(t->io_ctx, buf + off, len - off);
+            n = t->read(t->io_ctx, buf + off, len - off);
 
             THROW_IF(n <= 0, -1);
             off += n;
@@ -259,6 +261,7 @@ static int ssh_transport_send_encrypted(ssh_transport_t *t, uint8_t msg_type,
     uint8_t *pkt = NULL, *mac_in = NULL, *wire = NULL;
     uint8_t mac[SSH_TRANSPORT_MAC_MAX];
     u32 enc_len;
+    int seq_off = 0;
     int ret = 0;
 
     TRY {
@@ -286,8 +289,6 @@ static int ssh_transport_send_encrypted(ssh_transport_t *t, uint8_t msg_type,
         mac_in = malloc((size_t)(4 + pkt_len));
         THROW_IF(mac_in == NULL, -1);
         {
-            int seq_off = 0;
-
             EXEC(ssh_wire_put_u32(mac_in, 4, &seq_off, t->seq_out));
         }
         memcpy(mac_in + 4, pkt, (size_t)pkt_len);
@@ -381,6 +382,7 @@ static int ssh_transport_recv_encrypted(ssh_transport_t *t, uint8_t *msg_type,
     uint32_t packet_len;
     int total, remain, consumed = 0;
     int hdr_off = 0;
+    int seq_off = 0;
     u32 n;
     int ret = 0;
 
@@ -429,8 +431,6 @@ static int ssh_transport_recv_encrypted(ssh_transport_t *t, uint8_t *msg_type,
         mac_in = malloc((size_t)(4 + total));
         THROW_IF(mac_in == NULL, -1);
         {
-            int seq_off = 0;
-
             EXEC(ssh_wire_put_u32(mac_in, 4, &seq_off, t->seq_in));
         }
         memcpy(mac_in + 4, pkt, (size_t)total);

@@ -140,6 +140,7 @@ static int ssh_kex_session_ecdh(ssh_transport_t *t,
     uint8_t sig[SSH_TRANSPORT_HOSTKEY_MAX];
     int sig_len = 0;
     sign_key_t host_key;
+    int ok = 0;
     int ret = 0;
 
     TRY {
@@ -177,9 +178,9 @@ static int ssh_kex_session_ecdh(ssh_transport_t *t,
                                 t->h, sizeof(t->h)));
 
         if (t->hostkey_check != NULL) {
-            int ok = t->hostkey_check(t->io_ctx, t->hostkey_alg,
-                                      t->k_s, t->k_s_len,
-                                      t->h, sizeof(t->h));
+            ok = t->hostkey_check(t->io_ctx, t->hostkey_alg,
+                                  t->k_s, t->k_s_len,
+                                  t->h, sizeof(t->h));
             THROW_IF(ok != 1, -1);
         }
     } CATCH (ret) {
@@ -237,6 +238,9 @@ int ssh_kex_session_run(ssh_transport_t *t)
 {
     uint8_t k_mpint[64];
     int k_mpint_len = 0;
+    uint8_t body[16];
+    uint8_t msg_type = 0;
+    int body_len = 0;
     int ret = 0;
 
     TRY {
@@ -255,10 +259,6 @@ int ssh_kex_session_run(ssh_transport_t *t)
 
         EXEC(ssh_transport_send_packet(t, SSH_MSG_NEWKEYS, NULL, 0));
         {
-            uint8_t body[16];
-            uint8_t msg_type = 0;
-            int body_len = 0;
-
             EXEC(ssh_transport_recv_packet(t, &msg_type, body, sizeof(body),
                                            &body_len));
             THROW_IF(msg_type != SSH_MSG_NEWKEYS || body_len != 0, -1);

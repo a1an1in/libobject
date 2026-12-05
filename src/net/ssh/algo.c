@@ -10,9 +10,10 @@ static int ssh_algo_list_has(const char *list, int list_len,
                       const char *name, int name_len)
 {
     int i = 0;
+    int start = 0;
 
     while (i < list_len) {
-        int start = i;
+        start = i;
 
         while (i < list_len && list[i] != ',') {
             i++;
@@ -30,6 +31,7 @@ int ssh_algo_choose(const char *client_list, const char *server_list,
                     char *out, int out_size)
 {
     int c_len, s_len, i;
+    int start, len;
 
     if (client_list == NULL || server_list == NULL || out == NULL || out_size <= 0) {
         return -1;
@@ -40,8 +42,7 @@ int ssh_algo_choose(const char *client_list, const char *server_list,
 
     i = 0;
     while (i < c_len) {
-        int start = i;
-        int len;
+        start = i;
 
         while (i < c_len && client_list[i] != ',') {
             i++;
