@@ -26,6 +26,16 @@
 #define CMD_OUT "./tests/archive/output/cmd"
 #define CMD_RES "./tests/archive/res/cmd"
 
+/* 上一次异常退出可能留下输出目录，先清掉，避免影响 create/list/extract 断言 */
+static void __clean_cmd_out(void)
+{
+#if (defined(WINDOWS_USER_MODE))
+    system("rmdir /s /q .\\tests\\archive\\output\\cmd 2>NUL");
+#else
+    system("rm -rf ./tests/archive/output/cmd");
+#endif
+}
+
 /* 定位 xtools 可执行文件(测试用它再跑真实命令):
  * 1) 环境变量 XTOOLS_BIN 优先;
  * 2) 测试本身就跑在 xtools 进程里, Linux 下读 /proc/self/exe 得当前可执行路径,
@@ -113,7 +123,7 @@ static int test_cli_create(const char *archive_path)
     char cmd[2048];
 
     TRY {
-        snprintf(cmd, sizeof(cmd), "%s archive create %s %s", __xt_bin(), archive_path, CMD_RES);
+        snprintf(cmd, sizeof(cmd), "%s --log-type=1 archive create %s %s", __xt_bin(), archive_path, CMD_RES);
         THROW_IF(__assert_cli(cmd, "created") != 1, -1);
         THROW_IF(fs_is_exist((char *)archive_path) != 1, -1);
     } CATCH (ret) {}
@@ -128,7 +138,7 @@ static int test_cli_list(const char *archive_path)
     char cmd[2048];
 
     TRY {
-        snprintf(cmd, sizeof(cmd), "%s archive list %s", __xt_bin(), archive_path);
+        snprintf(cmd, sizeof(cmd), "%s --log-type=1 archive list %s", __xt_bin(), archive_path);
         THROW_IF(__assert_cli(cmd, "test.txt") != 1, -1);
         THROW_IF(__assert_cli(cmd, "test2.txt") != 1, -1);
     } CATCH (ret) {}
@@ -144,7 +154,7 @@ static int test_cli_extract(const char *archive_path)
     char cmd[2048];
 
     TRY {
-        snprintf(cmd, sizeof(cmd), "%s archive extract %s -o %s/out", __xt_bin(), archive_path, CMD_OUT);
+        snprintf(cmd, sizeof(cmd), "%s --log-type=1 archive extract %s -o %s/out", __xt_bin(), archive_path, CMD_OUT);
         THROW_IF(__assert_cli(cmd, "extracted") != 1, -1);
 
         THROW_IF(assert_file_equal(CMD_OUT "/out/test.txt",      CMD_RES "/test.txt")      != 1, -1);
@@ -166,7 +176,7 @@ static int test_cli_wildcard(const char *archive_path)
 
     TRY {
         /* list -w test2.txt: 应只列出 test2.txt, 不含 test.txt/sub/test.txt */
-        snprintf(cmd, sizeof(cmd), "%s archive list %s -w test2.txt", __xt_bin(), archive_path);
+        snprintf(cmd, sizeof(cmd), "%s --log-type=1 archive list %s -w test2.txt", __xt_bin(), archive_path);
         THROW_IF(__assert_cli(cmd, "total 1 entries") != 1, -1);
         THROW_IF(__cli_run(cmd, out, sizeof(out)) != 0, -1);
         THROW_IF(strstr(out, "test2.txt") == NULL, -1);
@@ -179,7 +189,7 @@ static int test_cli_wildcard(const char *archive_path)
         fs_rmdir(CMD_OUT "/outw");
 
         /* extract -w test2.txt: 只应解出 test2.txt */
-        snprintf(cmd, sizeof(cmd), "%s archive extract %s -o %s/outw -w test2.txt", __xt_bin(), archive_path, CMD_OUT);
+        snprintf(cmd, sizeof(cmd), "%s --log-type=1 archive extract %s -o %s/outw -w test2.txt", __xt_bin(), archive_path, CMD_OUT);
         THROW_IF(__assert_cli(cmd, "extracted") != 1, -1);
         THROW_IF(fs_is_exist(CMD_OUT "/outw/test2.txt") != 1, -1);
         THROW_IF(assert_file_equal(CMD_OUT "/outw/test2.txt", CMD_RES "/test2.txt") != 1, -1);
@@ -203,10 +213,10 @@ static int test_cli_add(const char *archive_path)
 
     TRY {
         /* 追加一个不在源目录里的已有文件 */
-        snprintf(cmd, sizeof(cmd), "%s archive add %s ./tests/archive/res/test.txt", __xt_bin(), archive_path);
+        snprintf(cmd, sizeof(cmd), "%s --log-type=1 archive add %s ./tests/archive/res/test.txt", __xt_bin(), archive_path);
         THROW_IF(__assert_cli(cmd, "added") != 1, -1);
 
-        snprintf(cmd, sizeof(cmd), "%s archive list %s", __xt_bin(), archive_path);
+        snprintf(cmd, sizeof(cmd), "%s --log-type=1 archive list %s", __xt_bin(), archive_path);
         THROW_IF(__assert_cli(cmd, "res/test.txt") != 1, -1);
     } CATCH (ret) {}
 
@@ -220,6 +230,7 @@ static int test_archive_cli_tar(TEST_ENTRY *entry, int argc, void **argv)
     int ret;
 
     TRY {
+        __clean_cmd_out();
         fs_mkdir(CMD_OUT, 0777);
         EXEC(test_cli_create(CMD_OUT "/t.tar"));
         EXEC(test_cli_list(CMD_OUT "/t.tar"));
@@ -246,6 +257,7 @@ static int test_archive_cli_zip(TEST_ENTRY *entry, int argc, void **argv)
     int ret;
 
     TRY {
+        __clean_cmd_out();
         fs_mkdir(CMD_OUT, 0777);
         EXEC(test_cli_create(CMD_OUT "/t.zip"));
         EXEC(test_cli_list(CMD_OUT "/t.zip"));
@@ -271,6 +283,7 @@ static int test_archive_cli_squashfs(TEST_ENTRY *entry, int argc, void **argv)
     int ret;
 
     TRY {
+        __clean_cmd_out();
         fs_mkdir(CMD_OUT, 0777);
         EXEC(test_cli_create(CMD_OUT "/t.sqfs"));
         EXEC(test_cli_list(CMD_OUT "/t.sqfs"));
@@ -296,6 +309,7 @@ static int test_archive_cli_7z(TEST_ENTRY *entry, int argc, void **argv)
     int ret;
 
     TRY {
+        __clean_cmd_out();
         fs_mkdir(CMD_OUT, 0777);
         EXEC(test_cli_create(CMD_OUT "/t.7z"));
         EXEC(test_cli_list(CMD_OUT "/t.7z"));
@@ -321,6 +335,7 @@ static int test_archive_cli_tgz(TEST_ENTRY *entry, int argc, void **argv)
     int ret;
 
     TRY {
+        __clean_cmd_out();
         fs_mkdir(CMD_OUT, 0777);
         EXEC(test_cli_create(CMD_OUT "/t.tgz"));
         EXEC(test_cli_list(CMD_OUT "/t.tgz"));
@@ -350,7 +365,7 @@ static int test_archive_cli_bad_subcmd(TEST_ENTRY *entry, int argc, void **argv)
     char cmd[2048], out[4096];
 
     TRY {
-        snprintf(cmd, sizeof(cmd), "%s archive no_such_subcmd x", __xt_bin());
+        snprintf(cmd, sizeof(cmd), "%s --log-type=1 archive no_such_subcmd x", __xt_bin());
         rc = __cli_run(cmd, out, sizeof(out));
         THROW_IF(rc == 0, -1);   /* 非法子命令必须返回非 0 */
     } CATCH (ret) {}
