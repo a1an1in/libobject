@@ -416,7 +416,7 @@ static int __test_node_cli_attacher(Node *node)
                 __func__, extract_filename_from_path(__FILE__), __LINE__);
     } CATCH (ret) { } FINALLY {
         node_cli("node_cli --host=127.0.0.1 --service=12345 call_bus node@mfree(#test_attacher)");
-        usleep(1000);
+        usleep(50000);
         process_kill(pid);
     }
 
@@ -475,11 +475,11 @@ static int test_node(TEST_ENTRY *entry)
         EXEC(__test_node_cli_attacher(node));
 #endif
     } CATCH (ret) {} FINALLY {
-        usleep(1000);
+        usleep(100000);
         object_destroy(node);
-        usleep(1000);
+        usleep(100000);
         object_destroy(deamon);
-        usleep(1000);
+        usleep(100000);
     }
 
     return ret;
