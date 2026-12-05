@@ -226,35 +226,32 @@ This command will deploy the specified package to the connected Android device.
 Unit tests live in `tests/<module>/test_*.c` and are registered with `REGISTER_TEST_FUNC(test_xxx)` /
 `REGISTER_TEST_CMD(...)`, compiled into `object-tests`, and linked into the `xtools` binary.
 
-### Recommended: the `devops.py test` command
+### Recommended: `devops.py regression`
 
-Build first, then run tests with the devops front-end — it resolves the right test backend for
-your host, propagates `--log-level` / `--log-type` to `xtools`, and returns a non-zero exit code
-when any test fails (exit code is real; the whole run aborts with status 1 on test failure):
+Build first, then run the full regression suite with:
 
 ```bash
-# linux tests: native on a Linux host, inside the dev container via docker otherwise
-python devops.py test -p linux --log-level=0x14 --log-type=0 -f test
-python devops.py test -p linux --log-level=0x14 
-python devops.py test -p linux -f test_archive_
-
-# windows tests: native (host is Windows)
-python devops.py test -p windows --log-level=0x14 --log-type=0 -f test
-python devops.py test -p windows  --log-level=0x14 
-
-# run everything (linux + windows), only a prefix subset, or with verbose logs
-python devops.py test
+python devops.py regression --log-level=0x14 --log-type=0
 ```
+
+`regression` automatically selects the right backend for the host:
+
+| Host | Behavior |
+|---|---|
+| Windows | Windows native + Linux in the dev container |
+| Linux | local Linux; fallback to docker if the local binary is missing |
+| mac | local mac; fail if unavailable |
+
+`-p/--platform` is optional. Without it the host is detected automatically.
+The regression command always runs the full suite; to run a subset while
+debugging, call `mockery` directly (see below).
 
 Notes:
 
-- `-p` accepts `linux`, `windows`, or `all` (default: `all`). On a non-Linux host the linux
-  suite runs inside the dev container (`docker/dockerfile.dev`, image `libobject-dev`, built
-  automatically if missing); windows tests always run natively on a Windows host.
-- `-f <name>` matches registered test **functions** by prefix (`strncmp`): `-f test_archive_`
-  runs every `test_archive_*` function, `-f test` runs all of them.
 - Tests must run **from the project root** (they use relative paths like `./tests/...`);
-  `devops.py test` does that for you.
+  `devops.py regression` does that for you.
+- `--log-level=0x14` keeps expected negative-test logs quiet.
+- `-f` is no longer a regression option. Use `xtools mockery -f <prefix>` for a subset.
 
 ### Manual: calling mockery directly
 
@@ -265,10 +262,11 @@ For debugging a single test it can be faster to invoke `xtools` yourself (same o
 ./sysroot/linux/x86_64/bin/xtools --log-type=0 --log-level=0x16 mockery -f test_uio_fpga
 
 # Run every test whose name starts with a prefix, e.g. the whole archive test set
-./sysroot/linux/x86_64/bin/xtools --log-type=0 --log-level=0x16 mockery -f test_archive_
+./sysroot/linux/x86_64/bin/xtools --log-type=0 --log-level=0x14 mockery -f test_archive_
 
 # Run all registered test functions
 ./sysroot/linux/x86_64/bin/xtools mockery -f all
+./sysroot/linux/x86_64/bin/xtools --log-type=0 --log-level=0x14 mockery -f test
 
 # Without -f, mockery <name> runs registered test commands (REGISTER_TEST_CMD)
 ./sysroot/linux/x86_64/bin/xtools mockery test_bus_server

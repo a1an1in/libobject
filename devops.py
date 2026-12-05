@@ -811,15 +811,38 @@ def do_build_docker_image():
     return 0
 
 
-def resolve_test_platforms():
-    """把 --platform 解析成待测平台列表；`all`/空 表示 linux + windows"""
-    p = (OPTION.platform or "all").strip().lower()
-    if p in ("", "all"):
-        return ["linux", "windows"]
-    if p in ("linux", "windows"):
-        return [p]
-    print("Error: unsupported platform for test: %s (supported: linux, windows, all)"
-          % OPTION.platform)
+def host_platform_name():
+    host = platform.system()
+    if host == "Windows":
+        return "windows"
+    if host == "Darwin":
+        return "mac"
+    if host == "Linux":
+        return "linux"
+    return host.lower()
+
+
+def regression_targets():
+    """返回 [(platform, allow_native, allow_docker)]。"""
+    explicit = (OPTION.platform or "").strip().lower()
+    host = host_platform_name()
+
+    if explicit and explicit != "all":
+        if explicit not in ("linux", "windows", "mac"):
+            print("Error: unsupported platform for regression: %s" % OPTION.platform)
+            sys.exit(1)
+        return [(explicit,
+                 explicit == host,
+                 explicit == "linux" and host != "linux")]
+
+    if host == "windows":
+        return [("windows", True, False), ("linux", False, True)]
+    if host == "linux":
+        return [("linux", True, True)]
+    if host == "mac":
+        return [("mac", True, False)]
+
+    print("Error: unsupported host platform for regression: %s" % host)
     sys.exit(1)
 
 
@@ -844,11 +867,11 @@ def test_xtools_path(platform_name, arch):
     return os.path.join(PROJECT_ROOT, "sysroot", ns, arch, "bin", exe)
 
 
-def _mockery_cmd(xtools, filter_name):
+def _mockery_cmd(xtools):
     return [xtools,
             "--log-type=%s" % OPTION.log_type,
             "--log-level=%s" % OPTION.log_level,
-            "mockery", "-f", filter_name]
+            "mockery", "-f", "test_"]
 
 
 def run_mockery_native(platform_name, arch):
@@ -863,7 +886,7 @@ def run_mockery_native(platform_name, arch):
         print("  python devops.py build --platform=%s --arch=%s" % (platform_name, arch))
         return 1
     print("run tests natively on %s: %s" % (host, xtools))
-    ret = run(_mockery_cmd(xtools, OPTION.filter), cwd=PROJECT_ROOT)
+    ret = run(_mockery_cmd(xtools), cwd=PROJECT_ROOT)
     return ret.returncode
 
 
@@ -873,8 +896,8 @@ def run_mockery_linux_in_docker(arch):
     host_dir = PROJECT_ROOT.replace(os.sep, "/")
     # docker 构建产物在 linux-docker 命名空间（见 linux_ns()），不能写死 linux
     inner = ("cd /work && ./sysroot/linux-docker/%s/bin/xtools "
-             "--log-type=%s --log-level=%s mockery -f %s"
-             % (arch, OPTION.log_type, OPTION.log_level, OPTION.filter))
+             "--log-type=%s --log-level=%s mockery -f test_"
+             % (arch, OPTION.log_type, OPTION.log_level))
     cmd = ["docker", "run", "--rm",
            "-v", "%s:/work" % host_dir,
            DOCKER_DEV_IMAGE, "bash", "-lc", inner]
@@ -884,45 +907,50 @@ def run_mockery_linux_in_docker(arch):
     return ret.returncode
 
 
-def do_test_platform(platform_name):
-    """跑一个平台的测试；返回退出码，None 表示该平台在当前 host 上无法测试被跳过"""
-    host = platform.system()
+def _can_run_native(platform_name, arch):
+    return os.path.isfile(test_xtools_path(platform_name, arch))
+
+
+def run_regression_target(platform_name, allow_native, allow_docker):
     arch = test_arch_for(platform_name)
 
-    can_run_native = (host == "Linux") if platform_name == "linux" else (host == "Windows")
-    if can_run_native:
+    if allow_native and _can_run_native(platform_name, arch):
         return run_mockery_native(platform_name, arch)
 
-    # 非本机平台：目前只有 linux 能通过 docker 在非 Linux host 上测
-    if platform_name == "linux":
+    if allow_docker:
+        if not shutil.which("docker"):
+            print("Error: docker not found, cannot run %s tests." % platform_name)
+            return 1
         return run_mockery_linux_in_docker(arch)
 
-    print("Skip %s: cannot run %s tests on host %s "
-          "(no supported test backend)" % (platform_name, platform_name, host))
     return None
 
 
 def do_test():
-    print("do_test")
-    platforms = resolve_test_platforms()
+    print("do_regression")
     failed = []
-    for p in platforms:
+
+    for p, allow_native, allow_docker in regression_targets():
         print("=" * 70)
-        rc = do_test_platform(p)
+        rc = run_regression_target(p, allow_native, allow_docker)
         if rc is None:
-            continue
-        if rc != 0:
+            print("Error: cannot run %s tests on host %s "
+                  "(no local binary and no docker backend)"
+                  % (p, host_platform_name()))
             failed.append(p)
+        elif rc != 0:
+            failed.append(p)
+
     print("=" * 70)
     if failed:
-        print("test FAILED for: %s" % ", ".join(failed))
+        print("regression FAILED for: %s" % ", ".join(failed))
         sys.exit(1)
-    print("all requested tests passed.")
+    print("all regression tests passed.")
 
 
 def do_help():
     print("""    Usage:
-    devops.py build|clean|release|deploy|docker|test|help 
+    devops.py build|clean|release|deploy|docker|regression|help 
             [-p|--platform=<OPTION_PLATFORM>] [-i|--install] [--install-docker] 
             [--db-ip=IP_ADRESS] [--package-path]
             [--build=PACKAGE_NAME] [--run=PACKAGE_NAME] [--remove=PACKAGE_NAME]
@@ -952,11 +980,12 @@ def do_help():
         --build            build docker.
         --dockerfile       Required. specify Dockerfile name (e.g., --dockerfile=dockerfile.noded uses docker/dockerfile.noded)
 
-    test                   run mockery tests in the built binaries.
-        -p, --platform:    linux, windows or all (default all). On a Windows host,
-                           linux tests run inside the dev container via docker.
+    regression             run the full regression suite.
+        Windows host:     windows native + linux docker.
+        Linux host:       local linux, fallback to docker if binary is missing.
+        mac host:         local mac, otherwise fail.
+        -p, --platform:    optional explicit platform: linux, windows, mac, all.
         --arch:            linux arch: x86_64 (default), arm, aarch64. windows is always x86_64.
-        -f, --filter:      mockery -f <name> (prefix match), default all.
         --log-level:       xtools log level, default 0x16.
         --log-type:        xtools log output type: 0=console, 1=file, 2=network, default 0.
 
@@ -967,11 +996,12 @@ def do_help():
     python devops.py build --platform=linux --docker        #build inside dev container
     python devops.py release --platform=linux --docker      #release inside dev container
     python devops.py shell                                  #enter dev container shell
-    python devops.py test --platform=linux                  #linux tests (docker on Windows host)
-    python devops.py test --platform=windows                #windows tests (native)
-    python devops.py test                                   #linux + windows
-    python devops.py test -p linux -f test_archive_         #only a subset of tests
-    python devops.py test -p linux --log-level=0x1ffff      #verbose logs
+    python devops.py regression --platform=linux            #linux tests (docker on Windows host)
+    python devops.py regression --platform=windows          #windows tests (native)
+    python devops.py regression                             #host-based regression
+    python devops.py regression --log-level=0x1ffff         #verbose logs
+    # 只跑部分用例请直接调用 mockery:
+    # ./sysroot/linux/x86_64/bin/xtools --log-type=0 --log-level=0x14 mockery -f test_archive_
     python devops.py build --platform=windows
     python devops.py docker --install --platform=linux    #install docker at linux platform
     python devops.py release -p=linux
@@ -988,7 +1018,6 @@ def parse_args(argv):
     parser.add_argument("-p", "--platform", dest="platform", default="")
     parser.add_argument("-i", "--install", action="store_true", default=False)
     parser.add_argument("--arch", default="")
-    parser.add_argument("-f", "--filter", dest="filter", default="all")
     parser.add_argument("--log-type", dest="log_type", default="0")
     parser.add_argument("--log-level", dest="log_level", default="0x16")
     parser.add_argument("--build", dest="build_image", default="")
@@ -1007,7 +1036,7 @@ def parse_args(argv):
         OPTION.help = True
 
     if args.command in ("build", "clean", "release", "deploy", "docker",
-                        "shell", "test", "help"):
+                        "shell", "regression", "help"):
         OPTION.cmd_name = args.command
     elif args.command:
         print("Unknown option %s" % args.command)
@@ -1016,7 +1045,6 @@ def parse_args(argv):
     OPTION.platform = args.platform
     OPTION.install = args.install
     OPTION.arch = args.arch
-    OPTION.filter = args.filter
     OPTION.log_type = args.log_type
     OPTION.log_level = args.log_level
     OPTION.args = args.args
@@ -1111,7 +1139,7 @@ def process_args():
     elif OPTION.cmd_name == "deploy":
         do_deploy()
         sys.exit(0)
-    elif OPTION.cmd_name == "test":
+    elif OPTION.cmd_name == "regression":
         do_test()
     elif OPTION.cmd_name == "help":
         do_help()

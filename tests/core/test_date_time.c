@@ -364,7 +364,7 @@ static int test_datetime_now(TEST_ENTRY *entry)
     allocator_t *allocator = allocator_get_default_instance();
     char *str, time1[1024];
     time_t t1, t2;
-    int sec_diff;
+    int sec_diff, wait_loops;
 
     TRY {
         date = object_new(allocator, "Date_Time", NULL);
@@ -373,14 +373,21 @@ static int test_datetime_now(TEST_ENTRY *entry)
         strcpy(time1, str);
         dbg_str(DBG_DETAIL, "test_datetime_now time1:%s", time1);
         t1 = mktime(&date->tm);
-        sleep(1);
-        str = date->now(date)->to_format_string(date, (char *)"%F %T");
+        /* sleep 可能被信号打断，循环等到时钟真正前进 */
+        for (wait_loops = 0; wait_loops < 10; wait_loops++) {
+            sleep(1);
+            date->now(date);
+            t2 = mktime(&date->tm);
+            if (t2 > t1) {
+                break;
+            }
+        }
+        str = date->to_format_string(date, (char *)"%F %T");
         dbg_str(DBG_DETAIL, "test_datetime_now time2:%s", str);
-        t2 = mktime(&date->tm);
 
         /* 用 mktime 比较实际时刻，避免跨秒/跨天或容器时钟抖动导致误判 */
         sec_diff = (int)(t2 - t1);
-        THROW_IF(sec_diff < 1 || sec_diff > 5, -1);
+        THROW_IF(sec_diff < 1 || sec_diff > 10, -1);
 
         SET_CATCH_STR_PARS(time1, str);
    

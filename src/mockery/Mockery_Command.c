@@ -60,16 +60,22 @@ int execute_test_funcs(Mockery_Command *command)
         }
         if (element->args_count == 1) {
             ret = element->func1((void *)element);
-            if (ret <= 0) {
-                dbg_str(DBG_ERROR, "test failed, func_name = %s,  file = %s, line = %d", 
-                        element->func_name, element->file, element->line);
-                failed->add(failed, element);    
-            } else {
-                dbg_str(DBG_VIP, "test suc, func_name = %s,  file = %s, line = %d", 
-                        element->func_name, element->file, element->line);
-                free(element);
-            }
-        } else { }   
+        } else if (element->args_count == 3) {
+            ret = element->func3((void *)element, command->argc, command->argv);
+        } else {
+            free(element);
+            continue;
+        }
+
+        if (ret <= 0) {
+            dbg_str(DBG_ERROR, "test failed, func_name = %s,  file = %s, line = %d",
+                    element->func_name, element->file, element->line);
+            failed->add(failed, element);
+        } else {
+            dbg_str(DBG_VIP, "test suc, func_name = %s,  file = %s, line = %d",
+                    element->func_name, element->file, element->line);
+            free(element);
+        }
     }
 
     reg_heap_destroy(reg_heap);

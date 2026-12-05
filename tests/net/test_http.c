@@ -3,6 +3,10 @@
 #include <ctype.h>
 #if (defined(WINDOWS_USER_MODE))
 #include <process.h>
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #endif
 #include <libobject/core/io/file_system_api.h>
 #include "../test_paths.h"
@@ -20,12 +24,36 @@ static char *__test_home(void)
     return home;
 }
 
-/* 每次运行使用和进程相关的端口，避免父/子进程或上一次残留的 httpd 抢占固定端口 */
-static int __test_http_port(int base)
+/* 返回一个可用端口：优先向内核申请空闲端口，失败时回退到 base + pid 偏移 */
+static int test_http_get_port(int base)
 {
 #if (defined(WINDOWS_USER_MODE))
     return base + (int)(_getpid() % 100) * 10;
 #else
+    struct sockaddr_in addr;
+    socklen_t addr_len = sizeof(addr);
+    int fd;
+    int port = 0;
+
+    fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd >= 0) {
+        memset(&addr, 0, sizeof(addr));
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        addr.sin_port = 0;
+
+        if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0 &&
+            getsockname(fd, (struct sockaddr *)&addr, &addr_len) == 0) {
+            port = ntohs(addr.sin_port);
+        }
+
+        close(fd);
+    }
+
+    if (port > 0) {
+        return port;
+    }
+
     return base + (int)(getpid() % 100) * 10;
 #endif
 }
@@ -161,7 +189,7 @@ static int test_http_builtin_api()
     Command *command = NULL, *curl = NULL;
     Http_Client *client = NULL;
     Response *resp = NULL;
-    int port = __test_http_port(7081);
+    int port = test_http_get_port(7081);
     char service[16] = {0};
     char url[128] = {0};
     char *argv[4] = {"httpd", "--no-loop", "--service", service};
@@ -208,7 +236,7 @@ static int test_http_plugin_test_api()
     Command *command = NULL, *curl = NULL;
     Http_Client *client = NULL;
     Response *resp = NULL;
-    int port = __test_http_port(7082);
+    int port = test_http_get_port(7082);
     char service[16] = {0};
     char url[128] = {0};
     char *argv[4] = {"httpd", "--no-loop", "--service", service};
@@ -298,7 +326,7 @@ static int test_http_range_request()
     char *httpd_argv[4];
     FILE *test_file = NULL, *fp = NULL;
 
-    port = __test_http_port(7083);
+    port = test_http_get_port(7083);
     snprintf(service, sizeof(service), "%d", port);
     snprintf(url, sizeof(url), "http://127.0.0.1:%d/test_range.mp4", port);
     httpd_argv[0] = "httpd";
@@ -406,7 +434,7 @@ static int test_http_upload()
     allocator_t *allocator = allocator_get_default_instance();
     Command *command = NULL;
     int ret = 0;
-    int port = __test_http_port(7084);
+    int port = test_http_get_port(7084);
     char cmd[512];
     char service[16] = {0};
     char curl_args[256] = {0};
@@ -486,7 +514,7 @@ static int test_http_upload_to_path()
     allocator_t *allocator = allocator_get_default_instance();
     Command *command = NULL;
     int ret = 0;
-    int port = __test_http_port(7085);
+    int port = test_http_get_port(7085);
     char cmd[512];
     char service[16] = {0};
     char curl_args[256] = {0};
