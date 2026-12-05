@@ -1,6 +1,12 @@
 #include <stdio.h>
 #include <string.h>
 #include <dlfcn.h>
+#if (!defined(WINDOWS_USER_MODE))
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/core/Vector.h>
 #include <libobject/core/Struct_Adapter.h>
@@ -209,6 +215,9 @@ static int __run_command(Mockery_Command *command)
     Vector *failed = command->failed_cases;
     void *lib_handle = NULL;
     int ret = 1;
+#if (!defined(WINDOWS_USER_MODE))
+    int lock_fd = -1;
+#endif
 
     dbg_str(DBG_VIP, "mockery %s start", command->func_name);
 
@@ -224,6 +233,15 @@ static int __run_command(Mockery_Command *command)
         dbg_str(DBG_VIP, "mockery loaded test lib: %s", command->load_lib_path);
     }
 
+#if (!defined(WINDOWS_USER_MODE))
+    /* 同一台机器上串行化 mockery，避免固定端口和共享输出目录冲突 */
+    lock_fd = open("/tmp/libobject_mockery_test.lock", O_CREAT | O_RDWR, 0666);
+    if (lock_fd >= 0) {
+        while (flock(lock_fd, LOCK_EX) != 0 && errno == EINTR) {
+        }
+    }
+#endif
+
     /* -f和arg为all， 则运行所有test */
     if (command->func_name != NULL && strcmp(command->func_name, "all") == 0 && command->function_flag == 1) {
         ret = execute_test_funcs(command);
@@ -235,6 +253,13 @@ static int __run_command(Mockery_Command *command)
     } else if (command->argument_flag == 1 && command->function_flag != 1) {
         ret = execute_designated_cmd(command, command->func_name, command->argc, command->argv);
     }
+
+#if (!defined(WINDOWS_USER_MODE))
+    if (lock_fd >= 0) {
+        flock(lock_fd, LOCK_UN);
+        close(lock_fd);
+    }
+#endif
 
     if (lib_handle != NULL) {
         dlclose(lib_handle);
