@@ -278,7 +278,7 @@ __parse_option_value_with_equal_sign(Command *command,
     str = object_new(command->parent.allocator, "String", NULL);
     str->assign(str, option);
     cnt = str->split(str, "=", 2); 
-    dbg_str(ARG_SUC, "key count :%d", cnt);
+    dbg_str(ARG_DETAIL, "key count :%d", cnt);
     if (cnt == 2) {
         key   = str->get_splited_cstr(str, 0);
         value = str->get_splited_cstr(str, 1);
@@ -287,7 +287,7 @@ __parse_option_value_with_equal_sign(Command *command,
         if (o != NULL) {
             o->set(o, "value", value);
             o->set(o, "set_flag", &set_flag);
-            dbg_str(ARG_SUC, "set option key:%s, value:%s", key, value);
+            dbg_str(ARG_DETAIL, "set option key:%s, value:%s", key, value);
         }
     } 
 
@@ -312,11 +312,11 @@ __parse_option_value_with_space(Command *command,
             o->set(o, "multi_value_flag", &multi_value_flag);
             v->append(v, ";", -1);
             v->append(v, value, -1);
-            dbg_str(ARG_SUC, "set option key:%s, value:%s", key, value);
+            dbg_str(ARG_DETAIL, "set option key:%s, value:%s", key, value);
         } else {
             o->set(o, "value", value);
             o->set(o, "set_flag", &set_flag);
-            dbg_str(ARG_SUC, "set option key:%s, value:%s", key, value);
+            dbg_str(ARG_DETAIL, "set option key:%s, value:%s", key, value);
         }
     }
 }
@@ -389,7 +389,7 @@ static int __parse_args(Command *command)
     int set_flag = 1;
     Argument *argument;
 
-    dbg_str(ARG_SUC, "parse command %s", command->argv[0]);
+    dbg_str(ARG_DETAIL, "parse command %s", command->argv[0]);
 
     if (command->argc <= 0) {
         return 0;
@@ -436,7 +436,7 @@ static int __parse_args(Command *command)
         } else {
             c = command->get_subcommand(command, command->argv[i]);
             if (c != NULL) {
-                dbg_str(ARG_SUC, "%s found a command %s", command->argv[0], command->argv[i]);
+                dbg_str(ARG_DETAIL, "%s found a command %s", command->argv[0], command->argv[i]);
                 c->set_args(c, command->argc - i, (char **)&command->argv[i]);
                 c->parse_args(c);
                 command->selected_subcommand = c;
@@ -447,7 +447,7 @@ static int __parse_args(Command *command)
                 arg_cnt++;
                 argument = command->get_argment(command, arg_cnt - 1);
                 if (argument != NULL) {
-                    dbg_str(ARG_SUC, "set arg %s",command->argv[i]);
+                    dbg_str(ARG_DETAIL, "set arg %s",command->argv[i]);
                     argument->set(argument, "value", command->argv[i]);
                     argument->set(argument, "set_flag", &set_flag);
                 } else {
