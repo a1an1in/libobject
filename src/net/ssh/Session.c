@@ -18,11 +18,9 @@ static int __deconstruct(SSH_Session *session)
     return 0;
 }
 
-static class_info_entry_t session_class_info[] = {
-    Init_Obj___Entry(0, Obj, parent),
-    Init_Nfunc_Entry(1, SSH_Session, construct, __construct),
-    Init_Nfunc_Entry(2, SSH_Session, deconstruct, __deconstruct),
-    Init_End___Entry(3, SSH_Session),
-};
-REGISTER_CLASS(SSH_Session, session_class_info);
+DEFINE_CLASS(
+    EXTENDS(SSH_Session, Obj),
+    Class_NFunc_Entry(construct, __construct),
+    Class_NFunc_Entry(deconstruct, __deconstruct)
+);
 

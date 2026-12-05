@@ -174,15 +174,13 @@ static int __exec(SSH_Client *client, const char *command,
     return ret;
 }
 
-static class_info_entry_t client_class_info[] = {
-    Init_Obj___Entry(0, Obj, parent),
-    Init_Nfunc_Entry(1, SSH_Client, construct, __construct),
-    Init_Nfunc_Entry(2, SSH_Client, deconstruct, __deconstruct),
-    Init_Vfunc_Entry(3, SSH_Client, connect, __connect),
-    Init_Vfunc_Entry(4, SSH_Client, auth_password, __auth_password),
-    Init_Vfunc_Entry(5, SSH_Client, auth_publickey, __auth_publickey),
-    Init_Vfunc_Entry(6, SSH_Client, exec, __exec),
-    Init_Vfunc_Entry(7, SSH_Client, close, __close),
-    Init_End___Entry(8, SSH_Client),
-};
-REGISTER_CLASS(SSH_Client, client_class_info);
+DEFINE_CLASS(
+    EXTENDS(SSH_Client, Obj),
+    Class_NFunc_Entry(construct, __construct),
+    Class_NFunc_Entry(deconstruct, __deconstruct),
+    Class_VFunc_Entry(connect, __connect),
+    Class_VFunc_Entry(auth_password, __auth_password),
+    Class_VFunc_Entry(auth_publickey, __auth_publickey),
+    Class_VFunc_Entry(exec, __exec),
+    Class_VFunc_Entry(close, __close)
+);

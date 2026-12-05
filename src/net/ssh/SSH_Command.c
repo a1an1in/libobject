@@ -197,11 +197,9 @@ static int __run_command(SSH_Command *command)
     return ret;
 }
 
-static class_info_entry_t ssh_command_class_info[] = {
-    Init_Obj___Entry(0, Command, parent),
-    Init_Nfunc_Entry(1, SSH_Command, construct, __construct),
-    Init_Nfunc_Entry(2, SSH_Command, deconstruct, __deconstruct),
-    Init_Vfunc_Entry(3, SSH_Command, run_command, __run_command),
-    Init_End___Entry(4, SSH_Command),
-};
-REGISTER_APP_CMD(SSH_Command, ssh_command_class_info);
+DEFINE_COMMAND(
+    EXTENDS(SSH_Command, Command),
+    Class_NFunc_Entry(construct, __construct),
+    Class_NFunc_Entry(deconstruct, __deconstruct),
+    Class_VFunc_Entry(run_command, __run_command)
+);

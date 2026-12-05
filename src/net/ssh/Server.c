@@ -18,11 +18,9 @@ static int __deconstruct(SSH_Server *server)
     return 0;
 }
 
-static class_info_entry_t server_class_info[] = {
-    Init_Obj___Entry(0, Obj, parent),
-    Init_Nfunc_Entry(1, SSH_Server, construct, __construct),
-    Init_Nfunc_Entry(2, SSH_Server, deconstruct, __deconstruct),
-    Init_End___Entry(3, SSH_Server),
-};
-REGISTER_CLASS(SSH_Server, server_class_info);
+DEFINE_CLASS(
+    EXTENDS(SSH_Server, Obj),
+    Class_NFunc_Entry(construct, __construct),
+    Class_NFunc_Entry(deconstruct, __deconstruct)
+);
 
