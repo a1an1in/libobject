@@ -70,6 +70,8 @@ static int __option_log_level_callback(Option *option, void *opaque)
             THROW(1);
         }
 
+        /* 显式指定 business mask 时，只打开选中的 business */
+        debugger_set_all_businesses_level(debugger_gp, 0, level);
         for(i = 0; i < MAX_DEBUG_BUSINESS_NUM; i++) {
             if ((bussiness_num >> i) & 1) debugger_set_business(debugger_gp, i, 1, level);
         }
@@ -241,7 +243,7 @@ int libobject_init()
         EXEC(execute_ctor_funcs());
         EXEC(fs_init());
         EXEC(exception_init());
-        EXEC(debugger_set_all_businesses_level(debugger_gp, 1, 3));
+        /* 日志级别由 ~/.xtools/dbg.ini 或命令行 --log-level 决定，不在这里强制覆盖 */
         EXEC(fshell_init_default_instance());
     } CATCH (ret) {
     }

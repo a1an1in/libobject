@@ -43,6 +43,8 @@ static int __option_log_level_callback(Option *option, void *opaque)
             THROW(1);
         }
 
+        /* 显式指定 business mask 时，只打开选中的 business */
+        debugger_set_all_businesses_level(debugger_gp, 0, level);
         for(i = 0; i < MAX_DEBUG_BUSINESS_NUM; i++) {
             if ((bussiness_num >> i) & 1) debugger_set_business(debugger_gp, i, 1, level);
         }
