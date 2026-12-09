@@ -97,35 +97,96 @@ static int __deconstruct(Httpd_Command *command)
     return 0;
 }
 
+#define HTTPD_SERVICE_MAX_LEN 32
+#define HTTPD_PATH_MAX_LEN    512
+
+static int __httpd_service_name(Http_Server *server, char *buf, int len)
+{
+    const char *service;
+    const char *p;
+
+    if (buf == NULL || len <= 0) {
+        return -1;
+    }
+
+    if (server == NULL || server->service == NULL) {
+        snprintf(buf, len, "8081");
+        return 0;
+    }
+
+    service = STR2A(server->service);
+    if (service == NULL || service[0] == '\0') {
+        snprintf(buf, len, "8081");
+        return 0;
+    }
+
+    for (p = service; *p != '\0'; p++) {
+        if (*p < '0' || *p > '9') {
+            dbg_str(DBG_ERROR, "invalid httpd service:%s", service);
+            return -1;
+        }
+    }
+
+    snprintf(buf, len, "%s", service);
+    return 0;
+}
+
+static int __httpd_base_dir(Httpd_Command *command, char *buf, int len)
+{
+    Application *app = get_global_application();
+    char service[HTTPD_SERVICE_MAX_LEN];
+
+    if (app == NULL || command == NULL || command->server == NULL) {
+        return -1;
+    }
+
+    if (__httpd_service_name(command->server, service, sizeof(service)) < 0) {
+        return -1;
+    }
+
+    snprintf(buf, len, "%s/httpd/%s", STR2A(app->root), service);
+    return 0;
+}
+
 static int __run_command(Httpd_Command *command)
 {
     struct event_base *event_base;
     Http_Server *server = command->server;
-    Command *c = (Command *)command;
-    char path[128] = {0};
+    char base[HTTPD_PATH_MAX_LEN] = {0};
+    char webroot[HTTPD_PATH_MAX_LEN] = {0};
+    char plugins[HTTPD_PATH_MAX_LEN] = {0};
+    char path[HTTPD_PATH_MAX_LEN] = {0};
     Application *app;
     int ret = 0;
 
     TRY {
         app = get_global_application();
-        snprintf(path, 128, "%s/%s", STR2A(app->root), "httpd/webroot");
-        server->set(server, "/Http_Server/root", path);
-        /* webroot 也要建好: 处理 POST 上传时 handler 要在其下建 images 等子目录,
-         * 中间目录不存在的话建子目录就会失败 */
-        fs_mkdir(path, 0777);
-        snprintf(path, 128, "%s/%s", STR2A(app->root), "httpd/plugins");
-        dbg_str(DBG_VIP,"httpd root:%s", path);
-        fs_mkdir(path, 0777);
 
-        EXEC(command->load_plugins(command));
-
-        // dbg_str(DBG_VIP,"httpd webroot:%s", STR2A(app->root));
+        /* --service 在 run_option_actions 阶段已写入 server->service，
+         * 这里必须在拼路径之前补默认值。 */
         if (server->host == NULL) {
             server->set(server, "host", "127.0.0.1");
         }
         if (server->service == NULL) {
             server->set(server, "service", "8081");
         }
+
+        EXEC(__httpd_base_dir(command, base, sizeof(base)));
+        snprintf(webroot, sizeof(webroot), "%s/webroot", base);
+        snprintf(plugins, sizeof(plugins), "%s/plugins", base);
+
+        server->set(server, "/Http_Server/root", webroot);
+
+        /* 逐层创建，避免 httpd/<port> 父目录不存在导致 webroot/plugins 创建失败 */
+        snprintf(path, sizeof(path), "%s/httpd", STR2A(app->root));
+        fs_mkdir(path, 0777);
+        fs_mkdir(base, 0777);
+        fs_mkdir(webroot, 0777);
+        fs_mkdir(plugins, 0777);
+        dbg_str(DBG_VIP, "httpd root:%s", plugins);
+
+        EXEC(command->load_plugins(command));
+
         EXEC(server->start(server));
 
         if (command->loop_flag == 1) {
@@ -169,21 +230,21 @@ static int __load_plugin(Httpd_Command *command, char *name, char *path, char *j
 
 static int __load_plugins(Httpd_Command *command)
 {
-    Application *app;
     allocator_t *allocator;
-    File *file;
-    char path[128] = {0}, content[4096] = {0};
+    File *file = NULL;
+    char base[HTTPD_PATH_MAX_LEN] = {0};
+    char path[HTTPD_PATH_MAX_LEN] = {0};
+    char content[4096] = {0};
     char *out;
-    Command *plugin;
-    cjson_t *root, *item, *name, *config, *plugin_path;
+    cjson_t *root = NULL, *item, *name, *config, *plugin_path;
     int ret, array_size = 0, i;
 
     TRY {
-        app = get_global_application();
-        snprintf(path, 128, "%s/%s/http_plugin.json", STR2A(app->root), "httpd/plugins");
+        EXEC(__httpd_base_dir(command, base, sizeof(base)));
+        snprintf(path, sizeof(path), "%s/plugins/http_plugin.json", base);
 
         if (!fs_is_exist(path)) { return 0; }
-        dbg_str(DBG_VIP,"httpd root:%s", path);
+        dbg_str(DBG_VIP, "httpd root:%s", path);
         allocator = command->parent.parent.allocator;
         file = object_new(allocator, "File", NULL);
         file->open(file, path, "r+");
@@ -205,8 +266,12 @@ static int __load_plugins(Httpd_Command *command)
             free(out);
         }
     } CATCH (ret) {} FINALLY {
-        object_destroy(file);
-        cjson_delete(root);
+        if (file != NULL) {
+            object_destroy(file);
+        }
+        if (root != NULL) {
+            cjson_delete(root);
+        }
     }
 
     return ret;

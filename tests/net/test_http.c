@@ -59,7 +59,7 @@ static int test_http_get_port(int base)
 }
 
 /* 按当前 sysroot 生成 plugin 配置，避免写死 sysroot/linux/x86_64 */
-static int __test_write_plugin_json(void)
+static int __test_write_plugin_json(int port)
 {
 #if (defined(WINDOWS_USER_MODE))
     return 0;                  /* Windows 测试不加载 Linux/mac 插件 */
@@ -77,7 +77,7 @@ static int __test_write_plugin_json(void)
     FILE *fp;
 
     fs_gethome(home, sizeof(home));
-    snprintf(dir, sizeof(dir), "%s/.xtools/httpd/plugins", home);
+    snprintf(dir, sizeof(dir), "%s/.xtools/httpd/%d/plugins", home, port);
     snprintf(cmd, sizeof(cmd), "mkdir -p %s", dir);
     system(cmd);
 
@@ -200,7 +200,7 @@ static int test_http_builtin_api()
     snprintf(url, sizeof(url), "http://127.0.0.1:%d/api/hello_world", port);
     
     TRY {
-        EXEC(__test_write_plugin_json());
+        EXEC(__test_write_plugin_json(port));
         command = object_new(allocator, "Httpd_Command", NULL);
         command->set_args(command, 4, (char **)argv);
         command->parse_args(command);
@@ -247,7 +247,7 @@ static int test_http_plugin_test_api()
     snprintf(url, sizeof(url), "http://127.0.0.1:%d/api/http_plugin_test", port);
     
     TRY {
-        EXEC(__test_write_plugin_json());
+        EXEC(__test_write_plugin_json(port));
         command = object_new(allocator, "Httpd_Command", NULL);
         command->set_args(command, 4, (char **)argv);
         command->parse_args(command);
@@ -316,7 +316,7 @@ static int test_http_range_request()
     int port;
     char path[512] = {0};
     char cmd[512];
-    char webroot_path[256];
+    char webroot_path[512];
     char home[256] = {0};
     char service[16] = {0};
     char url[128] = {0};
@@ -337,7 +337,7 @@ static int test_http_range_request()
     TRY {
         //确保webroot目录存在
         fs_gethome(home, sizeof(home));
-        snprintf(webroot_path, sizeof(webroot_path), "%s/.xtools/httpd/webroot", home);
+        snprintf(webroot_path, sizeof(webroot_path), "%s/.xtools/httpd/%d/webroot", home, port);
         dbg_str(DBG_VIP, "2webroot path:%s", webroot_path);
         fs_mkdir(webroot_path, 0777);
         
@@ -355,7 +355,7 @@ static int test_http_range_request()
         dbg_str(DBG_VIP, "Created test MP4 file at: %s", path);
         
         // 确保插件配置文件存在（按当前 sysroot 生成，兼容 docker）
-        EXEC(__test_write_plugin_json());
+        EXEC(__test_write_plugin_json(port));
         
         // 启动HTTP服务器
         httpd = object_new(allocator, "Httpd_Command", NULL);
@@ -419,7 +419,7 @@ static int test_http_range_request()
         object_destroy(httpd);
         
         // 清理测试文件
-        snprintf(cmd, sizeof(cmd), "rm -f ~/.xtools/httpd/webroot/test_range.mp4 2>/dev/null");
+        snprintf(cmd, sizeof(cmd), "rm -f ~/.xtools/httpd/%d/webroot/test_range.mp4 2>/dev/null", port);
         system(cmd);
     }
     
@@ -450,7 +450,7 @@ static int test_http_upload()
              "-F \"filename=@./res/lamp.jpg\" -X POST http://127.0.0.1:%d/api/upload", port);
     
     TRY {
-        EXEC(__test_write_plugin_json());
+        EXEC(__test_write_plugin_json(port));
         // 启动HTTP服务器
         command = object_new(allocator, "Httpd_Command", NULL);
         command->set_args(command, 4, (char **)argv);
@@ -475,7 +475,7 @@ static int test_http_upload()
         dbg_str(DBG_INFO, "Original MD5: %s", original_md5);
         
         // 确定上传文件的路径（根据handler_builtin.c，文件保存在webroot/image/下）
-        snprintf(uploaded_path, sizeof(uploaded_path), "%s/.xtools/httpd/webroot/images/lamp.jpg", __test_home());
+        snprintf(uploaded_path, sizeof(uploaded_path), "%s/.xtools/httpd/%d/webroot/images/lamp.jpg", __test_home(), port);
         dbg_str(DBG_INFO, "Expected uploaded file path: %s", uploaded_path);
         
         // 检查文件是否存在
@@ -530,7 +530,7 @@ static int test_http_upload_to_path()
              "-F \"file=@./res/lamp.jpg\" -X POST http://127.0.0.1:%d/api/upload/alan/res/", port);
     
     TRY {
-        EXEC(__test_write_plugin_json());
+        EXEC(__test_write_plugin_json(port));
         // 启动HTTP服务器
         command = object_new(allocator, "Httpd_Command", NULL);
         command->set_args(command, 4, (char **)argv);
@@ -555,7 +555,7 @@ static int test_http_upload_to_path()
         dbg_str(DBG_INFO, "Original MD5: %s", original_md5);
         
         // 确定上传文件的路径（根据__handler_upload_to_path，文件保存在webroot/alan/res/下）
-        snprintf(uploaded_path, sizeof(uploaded_path), "%s/.xtools/httpd/webroot/alan/res/lamp.jpg", __test_home());
+        snprintf(uploaded_path, sizeof(uploaded_path), "%s/.xtools/httpd/%d/webroot/alan/res/lamp.jpg", __test_home(), port);
         dbg_str(DBG_INFO, "Expected uploaded file path: %s", uploaded_path);
         
         // 检查文件是否存在
@@ -583,9 +583,9 @@ static int test_http_upload_to_path()
         if (uploaded_path[0] != 0) {
             remove(uploaded_path);
             // 尝试清理空目录
-            snprintf(cmd, sizeof(cmd), "rmdir %s/.xtools/httpd/webroot/alan/res 2>/dev/null", __test_home());
+            snprintf(cmd, sizeof(cmd), "rmdir %s/.xtools/httpd/%d/webroot/alan/res 2>/dev/null", __test_home(), port);
             system(cmd);
-            snprintf(cmd, sizeof(cmd), "rmdir %s/.xtools/httpd/webroot/alan 2>/dev/null", __test_home());
+            snprintf(cmd, sizeof(cmd), "rmdir %s/.xtools/httpd/%d/webroot/alan 2>/dev/null", __test_home(), port);
             system(cmd);
         }
     }
