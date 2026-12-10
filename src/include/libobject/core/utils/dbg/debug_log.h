@@ -36,6 +36,7 @@ typedef struct debug_log_prive{
 	/* daily rotation fields */
 	char log_file_base[MAX_DEBUG_LOG_FILE_NAME_LEN]; /* base path without date */
 	int  rotate_on_date;                              /* 1 = rotate by date, 0 = single file */
+	int  retention_days;                              /* 0 = keep forever, default 7 */
 	int  current_year;
 	int  current_mon;
 	int  current_mday;

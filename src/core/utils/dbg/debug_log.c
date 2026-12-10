@@ -50,6 +50,9 @@
 #include <sys/time.h>
 #include <libgen.h>
 #include <errno.h>
+#if (!defined(WINDOWS_USER_MODE))
+#include <dirent.h>
+#endif
 #include <libobject/core/utils/dbg/debug.h>
 #include <libobject/core/utils/dbg/debug_log.h>
 #include <libobject/core/utils/registry/registry.h>
@@ -97,6 +100,69 @@ static int log_build_date_path(debug_log_prive_t *log_priv,
     return snprintf(buf, buf_size, "%s/log-%04d-%02d-%02d",
                     log_priv->log_file_base,
                     year, mon, mday);
+}
+
+/*
+ * Remove daily log files older than retention_days.
+ * retention_days == 0 keeps all files.
+ * Only POSIX builds have dirent-based cleanup for now.
+ */
+static void log_cleanup_old_files(debug_log_prive_t *log_priv)
+{
+#if (!defined(WINDOWS_USER_MODE))
+    DIR *dir;
+    struct dirent *entry;
+    struct tm file_tm;
+    time_t now, file_time;
+    long max_age;
+    char path[LOG_FILE_NAME_BUF_SIZE];
+
+    if (log_priv->retention_days <= 0) {
+        return;
+    }
+
+    dir = opendir(log_priv->log_file_base);
+    if (dir == NULL) {
+        return;
+    }
+
+    now = time(NULL);
+    max_age = (long)log_priv->retention_days * 24 * 60 * 60;
+
+    while ((entry = readdir(dir)) != NULL) {
+        int year, mon, mday;
+
+        if (strncmp(entry->d_name, "log-", 4) != 0) {
+            continue;
+        }
+        if (sscanf(entry->d_name, "log-%4d-%2d-%2d",
+                   &year, &mon, &mday) != 3) {
+            continue;
+        }
+        if (mon < 1 || mon > 12 || mday < 1 || mday > 31) {
+            continue;
+        }
+
+        memset(&file_tm, 0, sizeof(file_tm));
+        file_tm.tm_year = year - 1900;
+        file_tm.tm_mon  = mon - 1;
+        file_tm.tm_mday = mday;
+        file_tm.tm_isdst = -1;
+
+        file_time = mktime(&file_tm);
+        if (file_time == (time_t)-1 || now - file_time < max_age) {
+            continue;
+        }
+
+        snprintf(path, sizeof(path), "%s/%s",
+                 log_priv->log_file_base, entry->d_name);
+        if (unlink(path) == 0) {
+            printf("debug log: removed old log %s\n", path);
+        }
+    }
+
+    closedir(dir);
+#endif
 }
 
 /*
@@ -175,6 +241,8 @@ static void log_check_date_rotation(debug_log_prive_t *log_priv)
 #else
     printf("log rotated to: %s\n", log_priv->log_file_name);
 #endif
+
+    log_cleanup_old_files(log_priv);
 }
 
 /*init log file*/
@@ -185,7 +253,9 @@ void log_print_init(debugger_t *debugger)
     dictionary *d = debugger->d;;
     char *file_name;
     char *env_name;
+    char *env_retention;
     int rotate_on_date;
+    int retention_days;
     struct tm *local_time;
     struct timeval tv;
     char log_path[LOG_FILE_NAME_BUF_SIZE];
@@ -241,6 +311,18 @@ void log_print_init(debugger_t *debugger)
     rotate_on_date = iniparser_getint(d, (char *)"log:rotate_on_date", 1);
     log_priv->rotate_on_date = (rotate_on_date != 0) ? 1 : 0;
 
+    /* --- read retention config: env var > ini config > 7 days --- */
+    env_retention = getenv("DBG_LOG_RETENTION_DAYS");
+    if (env_retention != NULL) {
+        retention_days = atoi(env_retention);
+    } else {
+        retention_days = iniparser_getint(d, (char *)"log:retention_days", 7);
+    }
+    if (retention_days < 0) {
+        retention_days = 0;
+    }
+    log_priv->retention_days = retention_days;
+
     /* --- determine the actual log file path --- */
     gettimeofday(&tv, NULL);
     local_time = localtime(&tv.tv_sec);
@@ -288,6 +370,8 @@ void log_print_init(debugger_t *debugger)
         symlink(link_target, link_path);
 #endif
     }
+
+    log_cleanup_old_files(log_priv);
 
     sync_lock_init(&log_priv->log_file_lock, debugger->lock_type);
 }

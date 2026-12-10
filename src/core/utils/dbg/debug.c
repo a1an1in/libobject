@@ -370,9 +370,13 @@ debugger_t *debugger_creator(char *ini_file_name, uint8_t lock_type)
 
 int debugger_constructor()
 {
-    char file_name[128];
+    char file_name[512];
+    char root_ini[512];
+    char candidate[512];
     char home[128] = {0};
     const char *home_env = getenv("HOME");
+    const char *ini_env;
+    const char *log_dir;
 
     ATTRIB_PRINT("REGISTRY_CTOR_PRIORITY=%d, construct debugger\n", 
                  REGISTRY_CTOR_PRIORITY_DEBUGGER);
@@ -390,6 +394,38 @@ int debugger_constructor()
 #endif
 
     strcat(file_name, "/dbg.ini");
+    snprintf(root_ini, sizeof(root_ini), "%s", file_name);
+
+    /*
+     * 配置查找顺序：
+     *   1. DBG_INI_FILE 指定的文件
+     *   2. $DBG_LOG_DIR/../dbg.ini      每个实例，例如 ~/.xtools/httpd/8081/dbg.ini
+     *   3. $DBG_LOG_DIR/../../dbg.ini   每个工具，例如 ~/.xtools/httpd/dbg.ini
+     *   4. ~/.xtools/dbg.ini            根配置
+     * 只有文件存在时才使用，否则回退到下一级。
+     */
+    ini_env = getenv("DBG_INI_FILE");
+    if (ini_env != NULL && ini_env[0] != '\0' && access(ini_env, F_OK) == 0) {
+        snprintf(file_name, sizeof(file_name), "%s", ini_env);
+    } else {
+        log_dir = getenv("DBG_LOG_DIR");
+        if (log_dir != NULL && log_dir[0] != '\0') {
+            snprintf(candidate, sizeof(candidate), "%s/../dbg.ini", log_dir);
+            if (access(candidate, F_OK) == 0) {
+                snprintf(file_name, sizeof(file_name), "%s", candidate);
+            } else {
+                snprintf(candidate, sizeof(candidate), "%s/../../dbg.ini", log_dir);
+                if (access(candidate, F_OK) == 0) {
+                    snprintf(file_name, sizeof(file_name), "%s", candidate);
+                }
+            }
+        }
+    }
+
+    if (strcmp(file_name, root_ini) != 0) {
+        printf("debug log: using ini %s\n", file_name);
+    }
+
     debugger_gp = debugger_creator(file_name, PTHREAD_MUTEX_LOCK);
     debugger_init(debugger_gp);
 

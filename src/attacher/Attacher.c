@@ -8,6 +8,8 @@
 #include <libobject/core/utils/string.h>
 #include <libobject/attacher/Attacher.h>
 #include <libobject/argument/Application.h>
+#include <stdlib.h>
+#include <sys/stat.h>
 
 static int tree_node_free_callback(allocator_t *allocator, void *value)
 {
@@ -409,7 +411,9 @@ static int __init(Attacher *attacher)
     void *path_addr;
     allocator_t *allocator = attacher->parent.allocator;
     Application *app;
-    char tmp[128] = {0};
+    char tmp[512] = {0};
+    char redirect_dir[512] = {0};
+    const char *log_dir;
 
     TRY {
         // 获取进程自带或自己运行后加载lib的函数地址，需要依赖libattacher-builtin.so，
@@ -422,7 +426,17 @@ static int __init(Attacher *attacher)
         // EXEC(attacher->add_lib(attacher, path_addr));
 
         app = get_global_application();
-        snprintf(tmp, 128, "attacher_redirect_stdout_to_file(\"%s/%s\")", STR2A(app->root), "redirect.log");
+        log_dir = getenv("DBG_LOG_DIR");
+        if (log_dir != NULL && log_dir[0] != '\0') {
+            snprintf(redirect_dir, sizeof(redirect_dir), "%s", log_dir);
+        } else {
+            snprintf(redirect_dir, sizeof(redirect_dir), "%s/logs",
+                     STR2A(app->root));
+        }
+        mkdir(redirect_dir, 0777);
+        snprintf(tmp, sizeof(tmp),
+                 "attacher_redirect_stdout_to_file(\"%s/%s\")",
+                 redirect_dir, "redirect.log");
         EXEC(attacher->call(attacher, NULL, tmp, &ret));
         usleep(1000);
         EXEC(attacher->call_name(attacher, NULL, "attacher_set_stdout_rbf_mode", NULL, 0));
