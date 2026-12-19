@@ -52,8 +52,10 @@ static int __http_write_file(Request *req, Response *res)
 
         /* Keep writing until socket buffer is full or file is complete */
         while (!feof(res->file) && !full_flag && (res->file_bytes_written < res->content_len)) {
-            /* Read a chunk from file */
-            len = fread(buf, 1, sizeof(buf), res->file);
+            int remaining = res->content_len - res->file_bytes_written;
+            int want = remaining < (int)sizeof(buf) ? remaining : (int)sizeof(buf);
+            /* Read a chunk from file, never read past content_len */
+            len = fread(buf, 1, want, res->file);
             if (len <= 0) {
                 THROW_IF(feof(res->file), 1); //The file has been read.
                 dbg_str(DBG_ERROR, "file read error");

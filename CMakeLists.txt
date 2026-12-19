@@ -6,7 +6,7 @@ if (POLICY CMP0048)
     cmake_policy(SET CMP0048 NEW)
 endif (POLICY CMP0048)
 
-project (libobject VERSION 2.15.2.530)
+project (libobject VERSION 2.15.2.532)
 
 config_lib_version()
 config_platform()

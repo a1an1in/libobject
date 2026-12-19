@@ -1,1 +1,1 @@
-#define PROJECT_VERSION "v2.15.2.530"
+#define PROJECT_VERSION "v2.15.2.532"
