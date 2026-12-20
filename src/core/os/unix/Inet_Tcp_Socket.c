@@ -228,19 +228,22 @@ static int __accept(Inet_Tcp_Socket *socket,
 static ssize_t __send(Inet_Tcp_Socket *socket, const void *buf, size_t len, int flags)
 {
     int ret;
+    int saved_errno;
 
     ret = send(socket->parent.fd, buf, len, flags);
-    if (ret <= 0 && (errno != EWOULDBLOCK && errno != ECONNRESET && errno != EPIPE)) {
-        dbg_str(DBG_VIP, "socket fd:%d send, errorno:%d, error str:%s, ret:%d", socket->parent.fd, errno, strerror(errno), ret);
-    } else if (ret <= 0 && errno == ECONNRESET) {
-        dbg_str(DBG_VIP, "socket fd %d send errrono:%d, error str:%s, ret:%d!", socket->parent.fd, errno, strerror(errno), ret);
+    saved_errno = errno;
+    if (ret <= 0 && (saved_errno != EWOULDBLOCK && saved_errno != ECONNRESET && saved_errno != EPIPE)) {
+        dbg_str(DBG_VIP, "socket fd:%d send, errorno:%d, error str:%s, ret:%d", socket->parent.fd, saved_errno, strerror(saved_errno), ret);
+    } else if (ret <= 0 && saved_errno == ECONNRESET) {
+        dbg_str(DBG_VIP, "socket fd %d send errrono:%d, error str:%s, ret:%d!", socket->parent.fd, saved_errno, strerror(saved_errno), ret);
         ret = -ECONNRESET;
-    } else if (ret <= 0 && errno == EPIPE) {
-        dbg_str(DBG_VIP, "socket fd %d send errrono:%d, error str:%s, ret:%d!", socket->parent.fd, errno, strerror(errno), ret);
+    } else if (ret <= 0 && saved_errno == EPIPE) {
+        dbg_str(DBG_VIP, "socket fd %d send errrono:%d, error str:%s, ret:%d!", socket->parent.fd, saved_errno, strerror(saved_errno), ret);
         ret = -EPIPE;
-    } else if (ret <= 0 && errno == EWOULDBLOCK) {
-        dbg_str(DBG_DETAIL, "socket fd %d send errrono:%d, error str:%s!", socket->parent.fd, errno, strerror(errno));
+    } else if (ret <= 0 && saved_errno == EWOULDBLOCK) {
+        dbg_str(DBG_DETAIL, "socket fd %d send errrono:%d, error str:%s!", socket->parent.fd, saved_errno, strerror(saved_errno));
     }
+    errno = saved_errno;
 
     return ret;
 }

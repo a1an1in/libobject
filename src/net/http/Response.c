@@ -340,7 +340,7 @@ static int __read(Response *response)
 static int __write_body(Response *response)
 {
     int len, send_len = 0;
-    int ret;
+    int ret, retry_count = 0;
     Socket *socket;
 
     socket = response->socket;
@@ -349,14 +349,26 @@ static int __write_body(Response *response)
         len = len > 2048 ? 2048 : len;
         ret = socket->send(socket, response->body->addr + send_len , len, 0);
         if (ret == -1) {
-            dbg_str(DBG_DETAIL, "http write body error, retry");
-            usleep(1000);
-            continue;
-        } else if (ret < 0) {
-            perror("http send file error\n");
-            dbg_str(DBG_ERROR, "http write body error, error no:%d", ret);
-            exit(1);
+            /* 非阻塞发送缓冲区暂时满，可短暂重试；连接断开等错误不能退出进程 */
+            if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+                if (++retry_count > 5000) {
+                    dbg_str(DBG_WARN, "http write body timeout, fd:%d, sent %d/%d",
+                            socket->fd, send_len, response->content_len);
+                    return -1;
+                }
+                dbg_str(DBG_DETAIL, "http write body busy, retry");
+                usleep(1000);
+                continue;
+            }
+            dbg_str(DBG_WARN, "http write body error, fd:%d, errno:%d (%s), sent %d/%d",
+                    socket->fd, errno, strerror(errno), send_len, response->content_len);
+            return -1;
+        } else if (ret <= 0) {
+            dbg_str(DBG_WARN, "http write body connection closed, fd:%d, ret:%d, sent %d/%d",
+                    socket->fd, ret, send_len, response->content_len);
+            return -1;
         }
+        retry_count = 0;
         send_len += ret;
     }
 
